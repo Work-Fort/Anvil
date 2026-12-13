@@ -6,7 +6,7 @@
 # Automatically populated by sign-artifacts.sh
 # Mirrors GitHub release structure: archive/{version}/
 # Contains: signed kernels, checksums, signatures, public key
-archive/
+/archive/
 
 # PGP signing keys
 # (managed by keys/.gitignore)
