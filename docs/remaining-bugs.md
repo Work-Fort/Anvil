@@ -48,7 +48,7 @@ First seen in the scheduled "Check Signing Key Expiration" run 40198016923 (2026
 
 ## Bug #19: AGENTS.md and README describe a Taskfile layout that no longer exists
 
-**Status:** Open
+**Status:** Fixed on the bash-first CLI branch
 
 Both document `task ...` commands and `tasks/` namespaces. The repo uses `mise` tasks in `.mise/tasks/`. CLAUDE.md tells agents to read AGENTS.md, so they are given wrong build commands.
 
@@ -57,3 +57,27 @@ Both document `task ...` commands and `tasks/` namespaces. The repo uses `mise` 
 **Status:** Open
 
 The CLI's `--binary-dest` default is `/usr/bin/anvil`, but the binary injected by default is the embedded `vsock-server`, and `rootfs.Create` defaults to `/usr/bin/vsock-server`. CLI-made images therefore differ from the ones `firecracker test` and MCP create.
+
+## Bug #21: `signing remove <key-id>` ignores the key ID
+
+**Status:** Open (found by code reading)
+
+`cmd/signing/remove.go` requires a key ID, prints it, then calls `signing.RemoveKey()` with no argument, which removes the current key whatever ID was given.
+
+## Bug #22: `config get|list` print `github-token` in clear text
+
+**Status:** Open
+
+Scripts and agents that dump the configuration (plain or `--json`) expose the token in their logs. The removed MCP tools did the same.
+
+## Bug #23: repo config error example omits a required key
+
+**Status:** Open
+
+The "Example minimal config" printed for missing repo keys (`pkg/config/viper.go`) lists only `kernels.config.*`, but `kernels.archive.location` is also required.
+
+## Bug #24: only the newest release of each kernel series can be built by default
+
+**Status:** Open (relevant to pinned kernel series)
+
+`ValidateVersion` checks `releases.json`, which lists only the latest release of each series. On 2026-12-13 it has 6.18.67, so 6.18.62 (the guest kernel the Kata cluster runs) is rejected, although its tarball is still published. Pinned, reproducible builds need a check that accepts older point releases.

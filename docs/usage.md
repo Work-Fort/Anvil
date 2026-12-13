@@ -6,17 +6,20 @@
 |------|---------|-------------|
 | `-l, --log-level` | `debug` | Log level: `disabled`, `debug`, `info`, `warn`, `error` |
 | `--use-tui` | `true` | Enable terminal UI mode |
+| `--repo` | | Run in this repository (a directory with `anvil.yaml`) |
+
+Read commands accept `--json`. `anvil skills list` prints guides for scripting.
 
 ---
 
-## anvil build-kernel
+## anvil kernel build
 
 Build a Firecracker-compatible kernel from source. Downloads kernel source from kernel.org, verifies integrity, and builds with Firecracker-optimized configuration.
 
-**Alias:** `build`
+**Alias:** `anvil build-kernel`
 
 ```
-anvil build-kernel [version] [flags]
+anvil kernel build [version] [flags]
 ```
 
 | Flag | Default | Description |
@@ -26,21 +29,23 @@ anvil build-kernel [version] [flags]
 | `-f, --force-rebuild` | `false` | Force rebuild even if cached build exists |
 | `-q, --verification-level` | `high` | Verification level: `high`, `medium`, `disabled` |
 | `-v, --version` | latest | Kernel version to build |
+| `--log-file` | `<kernel build dir>/build-<arch>.log` | Also write build output here |
+| `--json` | `false` | Print a summary on stdout; build output goes to stderr |
 
 **Examples:**
 
 ```bash
 # Build latest stable kernel
-anvil build-kernel
+anvil kernel build
 
 # Build a specific version
-anvil build-kernel --version 6.12.0
+anvil kernel build --version 6.12.0
 
 # Build for aarch64 (experimental)
-anvil build-kernel --arch aarch64 --version 6.12.0
+anvil kernel build --arch aarch64 --version 6.12.0
 
 # Build with a custom config
-anvil build-kernel --config ./my-kernel.config
+anvil kernel build --config ./my-kernel.config
 ```
 
 ---
@@ -404,4 +409,36 @@ Display the current version of anvil.
 
 ```
 anvil version
+```
+
+---
+
+## anvil kernel install / info / config
+
+```bash
+anvil kernel install <version> --arch x86_64     # from the build cache
+anvil kernel info <installed-version> --json   # name printed by install
+anvil kernel config get <file> CONFIG_VIRTIO
+anvil kernel config set <file> CONFIG_TUN y
+anvil kernel config list <file> --filter virtio
+anvil kernel config diff <file-a> <file-b>
+```
+
+## anvil archive
+
+Needs `kernels.archive.location` in the repository's `anvil.yaml`.
+
+```bash
+anvil archive add <version> --arch x86_64
+anvil archive list --json
+anvil archive get <version> --arch x86_64
+```
+
+## anvil context / doctor / skills
+
+```bash
+anvil context --json          # mode and resolved directories
+anvil doctor --arch aarch64   # missing host tools
+anvil skills list
+anvil skills show anvil-cli
 ```

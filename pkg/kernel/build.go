@@ -40,6 +40,7 @@ type BuildOptions struct {
 	VerificationLevel string
 	ConfigFile        string
 	Writer            io.Writer        // Optional: custom writer for build output (for TUI streaming)
+	LogFile           string           // Optional: also write build output to this file
 	ProgressCallback  func(float64)    // Optional: callback for download progress (0.0 to 1.0)
 	PhaseCallback     func(BuildPhase) // Optional: callback for phase transitions
 	StatsCallback     func(BuildStats) // Optional: callback for final build statistics
@@ -136,6 +137,27 @@ func Build(opts BuildOptions, paths *config.Paths) error {
 	ctx := opts.Context
 	if ctx == nil {
 		ctx = context.Background()
+	}
+
+	if err := os.MkdirAll(paths.KernelBuildDir, 0755); err != nil {
+		return fmt.Errorf("failed to create build directory: %w", err)
+	}
+	unlock, err := lockBuildDir(paths.KernelBuildDir)
+	if err != nil {
+		return err
+	}
+	defer unlock()
+
+	// Created only once the lock is held, so that a refused build cannot
+	// truncate the log of the running one
+	if opts.LogFile != "" {
+		log, err := os.Create(opts.LogFile)
+		if err != nil {
+			return fmt.Errorf("failed to create log file: %w", err)
+		}
+		defer log.Close()
+		writer = io.MultiWriter(writer, log)
+		opts.Writer = writer
 	}
 
 	// Handle "all" architecture - build for both x86_64 and aarch64
