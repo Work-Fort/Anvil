@@ -30,9 +30,6 @@ jobs:
       - name: Install mise
         uses: jdx/mise-action@v2
 
-      - name: Install libguestfs (required for CLI compilation)
-        run: sudo apt-get update && sudo apt-get install -y libguestfs-dev
-
       - name: Build CLI
         run: mise run build
 

@@ -8,7 +8,10 @@ pkgbase = cracker-barrel
 	license = Apache-2.0
 	makedepends = go
 	makedepends = git
-	depends = libguestfs
+	depends = e2fsprogs
+	depends = tar
+	depends = coreutils
+	depends = fakeroot
 	source = cracker-barrel-0.1.0.tar.gz::https://github.com/get-virgil/cracker-barrel/archive/refs/tags/cli-v0.1.0.tar.gz
 	sha256sums = SKIP
 
