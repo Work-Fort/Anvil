@@ -7,7 +7,6 @@ import (
 
 	"github.com/Work-Fort/Anvil/pkg/config"
 	"github.com/Work-Fort/Anvil/pkg/signing"
-	"github.com/Work-Fort/Anvil/pkg/ui"
 	"github.com/spf13/cobra"
 )
 
@@ -61,7 +60,7 @@ The old key is backed up (encrypted) but no longer used for signing new releases
 			var password string
 			var err error
 			if config.GetSigningEncryptedKeys() {
-				password, err = ui.PasswordInputConfirm(
+				password, err = newKeyPassword(
 					"Enter password for new signing key",
 					"Confirm password",
 				)

@@ -138,6 +138,15 @@ func Build(opts BuildOptions, paths *config.Paths) error {
 		ctx = context.Background()
 	}
 
+	if err := os.MkdirAll(paths.KernelBuildDir, 0755); err != nil {
+		return fmt.Errorf("failed to create build directory: %w", err)
+	}
+	unlock, err := lockBuildDir(paths.KernelBuildDir)
+	if err != nil {
+		return err
+	}
+	defer unlock()
+
 	// Handle "all" architecture - build for both x86_64 and aarch64
 	if opts.Arch == "all" {
 		architectures := []string{"x86_64", "aarch64"}

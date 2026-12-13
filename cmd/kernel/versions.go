@@ -12,13 +12,15 @@ import (
 )
 
 func newVersionsCmd() *cobra.Command {
-	return &cobra.Command{
+	var outputJSON bool
+
+	cmd := &cobra.Command{
 		Use:   "versions",
 		Short: "Show available kernel versions",
 		Long:  `Show the latest available kernel versions from GitHub releases.`,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			// If terminal is interactive, show TUI selector
-			if cmdutil.IsInteractive() {
+			if !outputJSON && cmdutil.IsInteractive() {
 				return cmdutil.ShowVersionSelector("kernel")
 			}
 
@@ -26,6 +28,9 @@ func newVersionsCmd() *cobra.Command {
 			versions, err := kernel.ShowVersions(client, config.GlobalPaths)
 			if err != nil {
 				return err
+			}
+			if outputJSON {
+				return cmdutil.WriteJSON(cmd, map[string]any{"count": len(versions), "versions": versions})
 			}
 
 			theme := config.CurrentTheme
@@ -70,4 +75,6 @@ func newVersionsCmd() *cobra.Command {
 			return nil
 		},
 	}
+	cmdutil.JSONFlag(cmd, &outputJSON)
+	return cmd
 }
