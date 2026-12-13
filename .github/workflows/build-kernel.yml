@@ -87,7 +87,7 @@ jobs:
           KERNEL_VERSION: ${{ steps.get_version.outputs.version }}
         run: |
           set +e
-          ./build/anvil kernel version-check "$KERNEL_VERSION" --json > /tmp/version-check.json 2>&1
+          ./build/anvil kernel version-check "$KERNEL_VERSION" --json > /tmp/version-check.json
           EXIT_CODE=$?
           set -e
 
