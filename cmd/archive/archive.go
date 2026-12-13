@@ -33,7 +33,7 @@ func archFlag(cmd *cobra.Command, target *string, usage string) {
 }
 
 func newAddCmd() *cobra.Command {
-	var arch string
+	var arch, profile string
 	cmd := &cobra.Command{
 		Use:   "add <version>",
 		Short: "Archive a kernel from the build cache",
@@ -46,7 +46,7 @@ func newAddCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			stats, err := kernel.CachedBuild(args[0], arch, config.GlobalPaths)
+			stats, err := kernel.CachedBuild(args[0], arch, profile, config.GlobalPaths)
 			if err != nil {
 				return err
 			}
@@ -58,6 +58,7 @@ func newAddCmd() *cobra.Command {
 		},
 	}
 	archFlag(cmd, &arch, "Architecture: x86_64 or aarch64 (default: host)")
+	cmd.Flags().StringVarP(&profile, "profile", "p", "", "Profile the kernel was built with")
 	return cmd
 }
 

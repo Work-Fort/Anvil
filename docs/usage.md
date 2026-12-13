@@ -14,7 +14,7 @@ Read commands accept `--json`. `anvil skills list` prints guides for scripting.
 
 ## anvil kernel build
 
-Build a Firecracker-compatible kernel from source. Downloads kernel source from kernel.org, verifies integrity, and builds with Firecracker-optimized configuration.
+Build a microVM kernel from source. Downloads kernel source from kernel.org, verifies integrity, and builds with Firecracker-optimized configuration.
 
 **Alias:** `anvil build-kernel`
 
@@ -28,13 +28,38 @@ anvil kernel build [version] [flags]
 | `-c, --config` | | Custom kernel config file |
 | `-f, --force-rebuild` | `false` | Force rebuild even if cached build exists |
 | `-q, --verification-level` | `high` | Verification level: `high`, `medium`, `disabled` |
-| `-v, --version` | latest | Kernel version to build |
+| `-v, --version` | latest | `X.Y.Z` release, a series such as `6.18`, or `latest` |
+| `-p, --profile` | | Guest profile: `firecracker` or `kata` |
 | `--log-file` | `<kernel build dir>/build-<arch>.log` | Also write build output here |
 | `--json` | `false` | Print a summary on stdout; build output goes to stderr |
+
+An `X.Y.Z` version builds that release, including older point releases. A
+series such as `6.18` builds its newest release.
+
+`high` verification fails if the kernel.org signing key cannot be imported or
+the signature does not come from it. `medium` checks SHA-256 only.
+
+### Profiles
+
+A profile adds the options its guest needs to a base config: `--config`, else
+the repository's config, else the embedded Firecracker config. The build fails
+if `make olddefconfig` drops any of them.
+
+| Profile | Adds |
+|---------|------|
+| `firecracker` | virtio over MMIO, vsock, ext4, EROFS |
+| `kata` | the above, plus virtio over PCI, virtiofs, NVDIMM DAX, btrfs, overlayfs and, on x86_64, PVH boot |
+
+Each profile keeps its own build cache. Pass the same `--profile` to
+`kernel install` and `archive add`. An archived profile build is listed as
+`<version>-<profile>`, such as `6.18.62-kata`.
 
 **Examples:**
 
 ```bash
+# Build the kernel a Kata cluster is pinned to
+anvil kernel build --version 6.18.62 --profile kata
+
 # Build latest stable kernel
 anvil kernel build
 

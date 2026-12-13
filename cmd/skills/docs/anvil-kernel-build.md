@@ -20,8 +20,12 @@ With `--json`, build output goes to stderr and to the log file
 (`<kernel_build_dir>/build-<arch>.log`, or `--log-file`), and a JSON summary is
 printed to stdout on success. `anvil context --json` shows `kernel_build_dir`.
 
+- `--profile firecracker` or `--profile kata` adds the options that guest needs
+  and fails if any is dropped. It needs no `--config`. Pass the same
+  `--profile` to `kernel install` and `archive add`.
+- `--version` takes `X.Y.Z` (older releases too) or a series such as `6.18`.
 - In a repo with `kernels.config` set in `anvil.yaml`, `--config` is optional.
-- Outside repo mode `--config` is required.
+- Outside repo mode `--config` or `--profile` is required.
 - Only one build can run per build directory; a second one is refused.
 - To cancel, interrupt the `anvil kernel build` process.
 - A cached build is not rebuilt without `--force-rebuild`.
