@@ -1,0 +1,7 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: Apache-2.0
+#MISE description="Copy the vsock server to where the CLI embeds it"
+#MISE depends=["build:vsock-server"]
+set -euo pipefail
+
+cp build/vsock-server-standalone pkg/firecracker/embedded/vsock-server-standalone

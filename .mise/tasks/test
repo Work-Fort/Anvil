@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: Apache-2.0
 #MISE description="Run tests with coverage"
+#MISE depends=["build:embed"]
 set -euo pipefail
 
 BUILD_DIR=build

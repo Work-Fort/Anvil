@@ -98,7 +98,7 @@ The stock Kata 3.27.0-era guest kernel (`vmlinux-6.18.62-211`) is built without 
 
 ## Bug #27: `mise ci` fails in a fresh clone until `mise run build` has run
 
-**Status:** Open
+**Status:** Fixed: `lint`, `lint:unused`, `test` and `build` depend on a `build:embed` task
 
 `pkg/firecracker/embedded` embeds `vsock-server-standalone`, a generated file that only `mise run build` copies into place. The `lint`, `lint:unused` and `test` tasks do not depend on it, so `mise ci` alone fails with `pattern vsock-server-standalone: no matching files found`.
 
