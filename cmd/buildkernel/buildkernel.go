@@ -21,6 +21,8 @@ func NewBuildKernelCmd() *cobra.Command {
 		buildVerificationLevel string
 		buildConfig            string
 		buildForceRebuild      bool
+		logFile                string
+		outputJSON             bool
 	)
 
 	cmd := &cobra.Command{
@@ -40,7 +42,7 @@ If no version is specified, builds the latest stable kernel.`,
 
 			// If interactive and no version specified, run wizard
 			// Wizard handles EVERYTHING: version selection + build + progress
-			if version == "" && cmdutil.IsInteractive() {
+			if version == "" && !outputJSON && cmdutil.IsInteractive() {
 				callbacks := ui.BuildKernelCallbacks{
 					BuildFn: func(opts kernel.BuildOptions) error {
 						return kernel.Build(opts, config.GlobalPaths)
@@ -120,8 +122,30 @@ If no version is specified, builds the latest stable kernel.`,
 				ConfigFile:        buildConfig,
 			}
 
+			// Build output goes to the log file, and to stderr with --json so
+			// that stdout holds only the summary
+			if logFile == "" {
+				arch := buildArch
+				if arch == "" {
+					arch = kernel.HostArch()
+				}
+				logFile = filepath.Join(config.GlobalPaths.KernelBuildDir, "build-"+arch+".log")
+			}
+			opts.LogFile = logFile
+			opts.Writer = os.Stdout
+			if outputJSON {
+				opts.Writer = os.Stderr
+			}
+
+			var builds []buildSummary
+			opts.StatsCallback = func(stats kernel.BuildStats) { builds = append(builds, summarize(stats)) }
+
 			if err := kernel.Build(opts, config.GlobalPaths); err != nil {
-				return err
+				return fmt.Errorf("%w (log: %s)", err, logFile)
+			}
+
+			if outputJSON {
+				return cmdutil.WriteJSON(cmd, map[string]any{"builds": builds, "log_file": logFile})
 			}
 
 			theme := config.CurrentTheme
@@ -140,6 +164,9 @@ If no version is specified, builds the latest stable kernel.`,
 	cmd.Flags().StringVarP(&buildVerificationLevel, "verification-level", "q", "", "Verification level: high, medium, disabled (default: high)")
 	cmd.Flags().StringVarP(&buildConfig, "config", "c", "", "Custom kernel config file")
 	cmd.Flags().BoolVarP(&buildForceRebuild, "force-rebuild", "f", false, "Force rebuild even if cached build exists")
+
+	cmd.Flags().StringVar(&logFile, "log-file", "", "Write build output here (default: <kernel build dir>/build-<arch>.log)")
+	cmdutil.JSONFlag(cmd, &outputJSON)
 
 	return cmd
 }

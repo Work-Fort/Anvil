@@ -4,11 +4,15 @@ package config
 import (
 	"fmt"
 
+	"github.com/Work-Fort/Anvil/cmd/cmdutil"
+
 	"github.com/Work-Fort/Anvil/pkg/config"
 	"github.com/spf13/cobra"
 )
 
 func newGetCmd() *cobra.Command {
+	var outputJSON bool
+
 	cmd := &cobra.Command{
 		Use:   "get [key]",
 		Short: "Get configuration value",
@@ -39,6 +43,9 @@ The source indicates where the value comes from in precedence order:
 			if err != nil {
 				return err
 			}
+			if outputJSON {
+				return cmdutil.WriteJSON(cmd, map[string]any{"key": configValue.Key, "value": configValue.Value, "source": configValue.Source})
+			}
 
 			// Display value with source
 			fmt.Printf("%s = %v (%s)\n", configValue.Key, configValue.Value, configValue.Source)
@@ -47,5 +54,6 @@ The source indicates where the value comes from in precedence order:
 		},
 	}
 
+	cmdutil.JSONFlag(cmd, &outputJSON)
 	return cmd
 }

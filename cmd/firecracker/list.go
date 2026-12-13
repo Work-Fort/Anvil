@@ -11,19 +11,24 @@ import (
 )
 
 func newListCmd() *cobra.Command {
-	return &cobra.Command{
+	var outputJSON bool
+
+	cmd := &cobra.Command{
 		Use:   "list",
 		Short: "List installed Firecracker versions",
 		Long:  `List all locally installed Firecracker versions.`,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			// If terminal is interactive, show TUI selector
-			if cmdutil.IsInteractive() {
+			if !outputJSON && cmdutil.IsInteractive() {
 				return cmdutil.ShowVersionSelector("firecracker")
 			}
 
 			versions, err := firecracker.List(config.GlobalPaths)
 			if err != nil {
 				return err
+			}
+			if outputJSON {
+				return cmdutil.WriteJSON(cmd, map[string]any{"count": len(versions), "versions": cmdutil.List(versions)})
 			}
 
 			theme := config.CurrentTheme
@@ -62,4 +67,6 @@ func newListCmd() *cobra.Command {
 			return nil
 		},
 	}
+	cmdutil.JSONFlag(cmd, &outputJSON)
+	return cmd
 }

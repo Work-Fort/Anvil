@@ -3,6 +3,8 @@ package signing
 
 import (
 	"fmt"
+
+	"github.com/Work-Fort/Anvil/cmd/cmdutil"
 	"time"
 
 	"github.com/Work-Fort/Anvil/pkg/config"
@@ -12,6 +14,8 @@ import (
 
 func newCheckExpiryCmd() *cobra.Command {
 	var days int
+
+	var outputJSON bool
 
 	cmd := &cobra.Command{
 		Use:   "check-expiry",
@@ -28,6 +32,28 @@ func newCheckExpiryCmd() *cobra.Command {
 			keys, err := signing.ListKeys()
 			if err != nil {
 				return fmt.Errorf("failed to list keys: %w", err)
+			}
+			if outputJSON {
+				expiring, expired := []map[string]any{}, []map[string]any{}
+				now := time.Now()
+				for _, k := range keys {
+					entry := keyJSON(k.KeyID, k.Fingerprint, k.Name, k.Email, k.Created, k.Expires)
+					switch {
+					case k.Expires.IsZero():
+					case k.Expires.Before(now):
+						expired = append(expired, entry)
+					case k.Expires.Before(now.AddDate(0, 0, days)):
+						expiring = append(expiring, entry)
+					}
+				}
+				valid := len(expiring) == 0 && len(expired) == 0
+				if err := cmdutil.WriteJSON(cmd, map[string]any{"all_valid": valid, "expiring": expiring, "expired": expired}); err != nil {
+					return err
+				}
+				if !valid {
+					return fmt.Errorf("signing key is expiring soon or has expired")
+				}
+				return nil
 			}
 
 			fmt.Println()
@@ -68,5 +94,6 @@ func newCheckExpiryCmd() *cobra.Command {
 	}
 
 	cmd.Flags().IntVar(&days, "days", 60, "Warn if key expires within this many days")
+	cmdutil.JSONFlag(cmd, &outputJSON)
 	return cmd
 }

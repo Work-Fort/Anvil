@@ -8,15 +8,17 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/Work-Fort/Anvil/cmd/archive"
 	"github.com/Work-Fort/Anvil/cmd/buildkernel"
 	"github.com/Work-Fort/Anvil/cmd/clean"
 	configCmd "github.com/Work-Fort/Anvil/cmd/config"
+	"github.com/Work-Fort/Anvil/cmd/contextcmd"
 	"github.com/Work-Fort/Anvil/cmd/doctor"
 	"github.com/Work-Fort/Anvil/cmd/firecracker"
 	initcmd "github.com/Work-Fort/Anvil/cmd/init"
 	"github.com/Work-Fort/Anvil/cmd/kernel"
-	mcpcmd "github.com/Work-Fort/Anvil/cmd/mcp"
 	"github.com/Work-Fort/Anvil/cmd/signing"
+	"github.com/Work-Fort/Anvil/cmd/skills"
 	"github.com/Work-Fort/Anvil/cmd/update"
 	"github.com/Work-Fort/Anvil/cmd/version"
 	"github.com/Work-Fort/Anvil/cmd/vsock"
@@ -38,6 +40,7 @@ var (
 
 	logLevel    string
 	useTUI      bool
+	repoDir     string
 	debugLogger *log.Logger
 )
 
@@ -50,6 +53,12 @@ A CLI tool to download, manage, and switch between Firecracker kernels
 and Firecracker binary versions. Implements XDG Base Directory specification
 for organized file storage.`,
 	PersistentPreRunE: func(cmd *cobra.Command, args []string) error {
+		if repoDir != "" {
+			if err := enterRepo(repoDir); err != nil {
+				return err
+			}
+		}
+
 		// Initialize directories before any command runs
 		if err := config.InitDirs(); err != nil {
 			return err
@@ -111,6 +120,15 @@ for organized file storage.`,
 	},
 }
 
+// enterRepo changes to dir, which must hold an anvil.yaml.
+func enterRepo(dir string) error {
+	name := config.LocalConfigFile + config.DefaultConfigExt
+	if _, err := os.Stat(filepath.Join(dir, name)); err != nil {
+		return fmt.Errorf("no %s found in %s", name, dir)
+	}
+	return os.Chdir(dir)
+}
+
 func Execute() {
 	if err := rootCmd.Execute(); err != nil {
 		// Print error with styling
@@ -133,6 +151,8 @@ func init() {
 	rootCmd.PersistentFlags().StringVarP(&logLevel, "log-level", "l", "debug", "Log level: disabled, debug, info, warn, error")
 	rootCmd.PersistentFlags().BoolVar(&useTUI, "use-tui", true, "Enable terminal UI mode")
 
+	rootCmd.PersistentFlags().StringVar(&repoDir, "repo", "", "Run in this repository (a directory with anvil.yaml)")
+
 	// Bind flags to Viper for config file and environment variable support
 	config.BindFlags(rootCmd.PersistentFlags())
 
@@ -152,7 +172,9 @@ func init() {
 	rootCmd.AddCommand(update.NewUpdateCmd(Version, DisableUpdate))
 	rootCmd.AddCommand(version.NewVersionCmd(Version))
 	rootCmd.AddCommand(vsock.NewVsockCmd())
-	rootCmd.AddCommand(mcpcmd.NewMCPServerCmd(Version))
+	rootCmd.AddCommand(archive.NewArchiveCmd())
+	rootCmd.AddCommand(contextcmd.NewContextCmd(Version))
+	rootCmd.AddCommand(skills.NewSkillsCmd())
 
 	// Set custom help, usage, and error functions
 	rootCmd.SetHelpFunc(styledHelpFunc)
