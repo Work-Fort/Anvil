@@ -78,7 +78,7 @@ The "Example minimal config" printed for missing repo keys (`pkg/config/viper.go
 
 ## Bug #24: only the newest release of each kernel series can be built by default
 
-**Status:** Open (relevant to pinned kernel series)
+**Status:** Fixed: an `X.Y.Z` release is used as given; only a series or `latest` consults `releases.json`
 
 `ValidateVersion` checks `releases.json`, which lists only the latest release of each series. On 2026-12-13 it has 6.18.67, so 6.18.62 (the guest kernel the Kata cluster runs) is rejected, although its tarball is still published. Pinned, reproducible builds need a check that accepts older point releases.
 
@@ -101,3 +101,15 @@ The stock Kata 3.27.0-era guest kernel (`vmlinux-6.18.62-211`) is built without 
 **Status:** Open
 
 `pkg/firecracker/embedded` embeds `vsock-server-standalone`, a generated file that only `mise run build` copies into place. The `lint`, `lint:unused` and `test` tasks do not depend on it, so `mise ci` alone fails with `pattern vsock-server-standalone: no matching files found`.
+
+## Bug #28: `high` verification can pass without a PGP check
+
+**Status:** Fixed
+
+If the autosigner key could not be imported, the build logged a warning and went on with SHA-256 only. A good signature from any key in the keyring was accepted, and checksums were read from the whole file, including text outside the signed block.
+
+## Bug #29: aarch64 kernel configuration is resolved with the host compiler
+
+**Status:** Fixed
+
+`make olddefconfig ARCH=arm64` ran without `CROSS_COMPILE`, so on an x86_64 host compiler-dependent options were decided by the x86_64 compiler.
