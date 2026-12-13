@@ -113,3 +113,15 @@ If the autosigner key could not be imported, the build logged a warning and went
 **Status:** Fixed
 
 `make olddefconfig ARCH=arm64` ran without `CROSS_COMPILE`, so on an x86_64 host compiler-dependent options were decided by the x86_64 compiler.
+
+## Bug #30: first import of the autosigner key always reports a fingerprint mismatch
+
+**Status:** Fixed
+
+The import searched `gpg --fingerprint` output, which spaces the digits, for the unspaced fingerprint. `high` builds on a fresh keyring therefore skipped PGP with a warning (before #28) or failed (after it). The key is now requested by full fingerprint and the signature check names the signer.
+
+## Bug #31: `install:local` fails while `anvil` is running
+
+**Status:** Fixed
+
+`cp` cannot overwrite a running binary (`Text file busy`). The task now uses `install`, which replaces the file.

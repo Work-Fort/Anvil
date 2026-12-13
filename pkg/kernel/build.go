@@ -970,21 +970,9 @@ func importAutosignerKey(logger *buildLogger) error {
 
 	for _, keyserver := range keyservers {
 		logger.Info(fmt.Sprintf("  Trying keyserver: %s", keyserver))
-		cmd := exec.Command("gpg", "--keyserver", keyserver, "--recv-keys", autosignerKeyID)
+		cmd := exec.Command("gpg", "--keyserver", keyserver, "--recv-keys", autosignerKeyFingerprint)
 		if err := cmd.Run(); err == nil {
 			logger.Info("✓ Autosigner key imported successfully")
-
-			// Verify the fingerprint matches
-			cmd = exec.Command("gpg", "--fingerprint", autosignerKeyID)
-			output, err := cmd.CombinedOutput()
-			if err != nil {
-				return fmt.Errorf("failed to verify fingerprint: %w", err)
-			}
-
-			// Simple check: output should contain the fingerprint
-			if !strings.Contains(string(output), autosignerKeyFingerprint) {
-				return fmt.Errorf("fingerprint mismatch - possible key substitution attack")
-			}
 
 			return nil
 		}
