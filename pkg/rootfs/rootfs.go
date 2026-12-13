@@ -3,15 +3,21 @@ package rootfs
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
 	"os"
+	"os/exec"
 	"path/filepath"
+	"runtime"
+	"strings"
+	"syscall"
 	"time"
 
 	"github.com/Work-Fort/Anvil/pkg/firecracker/embedded"
-	"libguestfs.org/guestfs"
 )
 
 // CreatePhase represents a phase in the rootfs creation process
@@ -110,6 +116,90 @@ while true; do
 done
 `
 
+// inittabContent is written to /etc/inittab in the rootfs.
+const inittabContent = `::sysinit:/init
+::respawn:/sbin/getty 38400 ttyS0
+::ctrlaltdel:/sbin/reboot
+::shutdown:/bin/umount -a -r
+`
+
+// alpineBaseURL is the Alpine mirror root. Tests point it at a local server.
+var alpineBaseURL = "https://dl-cdn.alpinelinux.org/alpine"
+
+// buildScript unpacks the minirootfs, adds Anvil's files and writes the ext4
+// image. It runs as a single process tree so that, for non-root users, one
+// fakeroot session records file ownership from unpacking through to mke2fs.
+// Arguments are passed positionally and are never interpolated into the script.
+const buildScript = `set -eu
+umask 022
+tarball=$1 work=$2 image=$3 size=$4 mke2fs=$5 dest=$6 binary=$7
+mkdir "$work/root"
+root=$(realpath "$work/root")
+tar -xzpf "$tarball" --numeric-owner -C "$root"
+
+place() {
+	target=$(realpath -m -- "$root$2")
+	case $target in
+	"$root"/*) ;;
+	*) echo "refusing to write outside rootfs: $2" >&2; exit 1 ;;
+	esac
+	install -D -m "$3" -- "$1" "$target"
+}
+place "$work/init" /init 0755
+place "$work/inittab" /etc/inittab 0644
+if [ -n "$binary" ]; then
+	place "$binary" "$dest" 0755
+fi
+
+"$mke2fs" -q -F -t ext4 -d "$root" "$image" "$size"
+`
+
+// Tools holds the host programs needed to create a rootfs.
+type Tools struct {
+	Mke2fs   string
+	Fakeroot string // empty when running as root
+}
+
+// findTool looks a program up in PATH and the sbin directories, which are often
+// missing from an unprivileged user's PATH.
+func findTool(name string) (string, error) {
+	if path, err := exec.LookPath(name); err == nil {
+		return path, nil
+	}
+	for _, dir := range []string{"/usr/sbin", "/sbin"} {
+		if path, err := exec.LookPath(filepath.Join(dir, name)); err == nil {
+			return path, nil
+		}
+	}
+	return "", fmt.Errorf("%s not found", name)
+}
+
+// CheckDependencies locates the host programs needed to create a rootfs and
+// reports every missing one.
+func CheckDependencies() (Tools, error) {
+	var tools Tools
+	var missing []error
+
+	find := func(name, pkg string) string {
+		path, err := findTool(name)
+		if err != nil {
+			missing = append(missing, fmt.Errorf("%w (install %s)", err, pkg))
+		}
+		return path
+	}
+
+	tools.Mke2fs = find("mke2fs", "e2fsprogs")
+	find("sh", "a POSIX shell")
+	find("tar", "tar")
+	find("install", "coreutils")
+	find("realpath", "coreutils")
+	if os.Geteuid() != 0 {
+		tools.Fakeroot = find("fakeroot", "fakeroot")
+	}
+
+	return tools, errors.Join(missing...)
+}
+
 // Clean removes all rootfs images (*.ext4 files) from the given data directory.
 // Returns the list of removed filenames.
 func Clean(dataDir string) ([]string, error) {
@@ -170,19 +260,25 @@ func Create(opts CreateOptions) error {
 	if opts.BinaryDestPath == "" {
 		opts.BinaryDestPath = "/usr/bin/vsock-server"
 	}
-	if opts.InjectBinary {
-		if opts.BinaryPath == "" {
-			// Extract the embedded static vsock-server binary
-			vsockPath, cleanup, err := embedded.ExtractVsockServer()
-			if err != nil {
-				return fmt.Errorf("failed to extract embedded vsock-server: %w", err)
-			}
-			defer cleanup()
-			opts.BinaryPath = vsockPath
-		}
+	if !filepath.IsAbs(opts.BinaryDestPath) {
+		return fmt.Errorf("binary destination must be an absolute path: %s", opts.BinaryDestPath)
+	}
+
+	alpineArch, err := alpineArchitecture(runtime.GOARCH)
+	if err != nil {
+		return err
+	}
+	tools, err := CheckDependencies()
+	if err != nil {
+		return fmt.Errorf("missing rootfs tools: %w", err)
 	}
 
 	logger := &rootfsLogger{writer: opts.Writer}
+	phase := func(p CreatePhase) {
+		if opts.PhaseCallback != nil {
+			opts.PhaseCallback(p)
+		}
+	}
 
 	// Check if output file already exists
 	if !opts.ForceOverwrite {
@@ -197,58 +293,89 @@ func Create(opts CreateOptions) error {
 		return fmt.Errorf("failed to create output directory: %w", err)
 	}
 
-	// Phase 1: Download Alpine tarball
-	if opts.PhaseCallback != nil {
-		opts.PhaseCallback(PhaseDownload)
+	workDir, err := os.MkdirTemp("", "anvil-rootfs-*")
+	if err != nil {
+		return fmt.Errorf("failed to create work directory: %w", err)
+	}
+	defer os.RemoveAll(workDir)
+
+	binaryPath := ""
+	if opts.InjectBinary {
+		binaryPath = opts.BinaryPath
+		if binaryPath == "" {
+			// Extract the embedded static vsock-server binary
+			vsockPath, cleanup, err := embedded.ExtractVsockServer()
+			if err != nil {
+				return fmt.Errorf("failed to extract embedded vsock-server: %w", err)
+			}
+			defer cleanup()
+			binaryPath = vsockPath
+		}
+		if binaryPath, err = filepath.Abs(binaryPath); err != nil {
+			return fmt.Errorf("failed to get absolute binary path: %w", err)
+		}
 	}
 
-	alpineURL := fmt.Sprintf("https://dl-cdn.alpinelinux.org/alpine/v%s/releases/x86_64/alpine-minirootfs-%s.%s-x86_64.tar.gz",
-		opts.AlpineVersion, opts.AlpineVersion, opts.AlpinePatch)
+	// Phase 1: Download and verify the Alpine tarball
+	phase(PhaseDownload)
+	url := fmt.Sprintf("%s/v%s/releases/%s/alpine-minirootfs-%s.%s-%s.tar.gz",
+		alpineBaseURL, opts.AlpineVersion, alpineArch, opts.AlpineVersion, opts.AlpinePatch, alpineArch)
 
-	logger.Info(fmt.Sprintf("Downloading Alpine Linux %s.%s...", opts.AlpineVersion, opts.AlpinePatch))
-	alpineTarball := filepath.Join(os.TempDir(), "alpine-minirootfs.tar.gz")
-	defer os.Remove(alpineTarball)
-
-	if err := downloadFile(alpineURL, alpineTarball); err != nil {
+	logger.Info(fmt.Sprintf("Downloading Alpine Linux %s.%s (%s)...", opts.AlpineVersion, opts.AlpinePatch, alpineArch))
+	tarball := filepath.Join(workDir, "alpine-minirootfs.tar.gz")
+	if err := downloadVerified(opts.Context, url, tarball); err != nil {
 		return fmt.Errorf("failed to download Alpine tarball: %w", err)
 	}
 
-	// Phase 2: Create empty image
-	if opts.PhaseCallback != nil {
-		opts.PhaseCallback(PhaseCreate)
+	// Phase 2: Stage Anvil's files
+	phase(PhaseCreate)
+	initScript := fmt.Sprintf(initScriptTemplate, opts.BinaryDestPath, opts.BinaryDestPath, opts.BinaryDestPath)
+	for name, content := range map[string]string{"init": initScript, "inittab": inittabContent} {
+		if err := os.WriteFile(filepath.Join(workDir, name), []byte(content), 0644); err != nil {
+			return fmt.Errorf("failed to write %s: %w", name, err)
+		}
 	}
 
-	logger.Info(fmt.Sprintf("Creating %dMB empty image...", opts.SizeMB))
-	if err := createEmptyImage(opts.OutputPath, opts.SizeMB); err != nil {
-		return fmt.Errorf("failed to create empty image: %w", err)
+	// Build into a temporary file so a failure never leaves a partial image
+	image, err := os.CreateTemp(outputDir, filepath.Base(opts.OutputPath)+".*.tmp")
+	if err != nil {
+		return fmt.Errorf("failed to create image file: %w", err)
+	}
+	defer os.Remove(image.Name())
+	if err := image.Close(); err != nil {
+		return fmt.Errorf("failed to create image file: %w", err)
+	}
+	imagePath, err := filepath.Abs(image.Name())
+	if err != nil {
+		return fmt.Errorf("failed to get absolute image path: %w", err)
 	}
 
-	// Phase 3: Format and populate with libguestfs
-	if opts.PhaseCallback != nil {
-		opts.PhaseCallback(PhaseFormat)
-	}
-
-	logger.Info("Formatting as ext4 and populating rootfs...")
-	if err := formatAndPopulateRootfs(opts.OutputPath, alpineTarball, opts.BinaryDestPath, logger, opts.PhaseCallback); err != nil {
-		return fmt.Errorf("failed to format and populate rootfs: %w", err)
-	}
-
-	// Phase 5: Inject binary if requested
+	// Phase 3: Unpack, populate and format
+	phase(PhaseFormat)
+	logger.Info(fmt.Sprintf("Creating %dMB ext4 rootfs...", opts.SizeMB))
+	phase(PhasePopulate)
 	if opts.InjectBinary {
-		if opts.PhaseCallback != nil {
-			opts.PhaseCallback(PhaseInjectBinary)
-		}
-
-		logger.Info(fmt.Sprintf("Injecting vsock server binary to %s...", opts.BinaryDestPath))
-		if err := injectBinaryWithLibguestfs(opts.OutputPath, opts.BinaryPath, opts.BinaryDestPath, logger); err != nil {
-			return fmt.Errorf("failed to inject binary: %w", err)
-		}
+		phase(PhaseInjectBinary)
+		logger.Info(fmt.Sprintf("Injecting binary to %s...", opts.BinaryDestPath))
 	}
 
-	// Phase 6: Complete
-	if opts.PhaseCallback != nil {
-		opts.PhaseCallback(PhaseComplete)
+	args := []string{"sh", "-c", buildScript, "anvil-rootfs",
+		tarball, workDir, imagePath, fmt.Sprintf("%dM", opts.SizeMB), tools.Mke2fs, opts.BinaryDestPath, binaryPath}
+	if tools.Fakeroot != "" {
+		args = append([]string{tools.Fakeroot, "--"}, args...)
 	}
+	if err := runInProcessGroup(opts.Context, opts.Writer, args); err != nil {
+		return fmt.Errorf("failed to build rootfs image: %w", err)
+	}
+
+	if err := os.Chmod(imagePath, 0644); err != nil {
+		return fmt.Errorf("failed to set image permissions: %w", err)
+	}
+	if err := os.Rename(imagePath, opts.OutputPath); err != nil {
+		return fmt.Errorf("failed to move image into place: %w", err)
+	}
+
+	phase(PhaseComplete)
 
 	// Call stats callback if provided
 	if opts.StatsCallback != nil {
@@ -266,235 +393,86 @@ func Create(opts CreateOptions) error {
 	return nil
 }
 
-// downloadFile downloads a file from a URL to a local path
-func downloadFile(url, filepath string) error {
-	resp, err := http.Get(url)
+// alpineArchitecture maps a Go architecture to Alpine's name for it.
+func alpineArchitecture(goarch string) (string, error) {
+	switch goarch {
+	case "amd64":
+		return "x86_64", nil
+	case "arm64":
+		return "aarch64", nil
+	}
+	return "", fmt.Errorf("unsupported architecture: %s", goarch)
+}
+
+// runInProcessGroup runs a command, killing all of its children if ctx ends.
+// Command output goes to w and the last line of it is included in errors.
+func runInProcessGroup(ctx context.Context, w io.Writer, args []string) error {
+	var output strings.Builder
+	cmd := exec.CommandContext(ctx, args[0], args[1:]...)
+	cmd.Stdout = io.MultiWriter(w, &output)
+	cmd.Stderr = cmd.Stdout
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+	cmd.Cancel = func() error { return syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL) }
+
+	if err := cmd.Run(); err != nil {
+		lines := strings.Split(strings.TrimSpace(output.String()), "\n")
+		return fmt.Errorf("%w: %s", err, lines[len(lines)-1])
+	}
+	return nil
+}
+
+// httpGet returns the body of a successful GET request.
+func httpGet(ctx context.Context, url string) (io.ReadCloser, error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
+	if err != nil {
+		return nil, err
+	}
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		return nil, err
+	}
+	if resp.StatusCode != http.StatusOK {
+		resp.Body.Close()
+		return nil, fmt.Errorf("HTTP %s: %s", resp.Status, url)
+	}
+	return resp.Body, nil
+}
+
+// downloadVerified downloads url to path and checks it against the SHA-256
+// file Alpine publishes next to each release.
+func downloadVerified(ctx context.Context, url, path string) error {
+	sumBody, err := httpGet(ctx, url+".sha256")
 	if err != nil {
 		return err
 	}
-	defer resp.Body.Close()
-
-	if resp.StatusCode != http.StatusOK {
-		return fmt.Errorf("HTTP %d: %s", resp.StatusCode, resp.Status)
+	defer sumBody.Close()
+	sumFile, err := io.ReadAll(io.LimitReader(sumBody, 4096))
+	if err != nil {
+		return err
+	}
+	fields := strings.Fields(string(sumFile))
+	if len(fields) == 0 {
+		return fmt.Errorf("empty checksum file: %s.sha256", url)
 	}
 
-	out, err := os.Create(filepath)
+	body, err := httpGet(ctx, url)
+	if err != nil {
+		return err
+	}
+	defer body.Close()
+
+	out, err := os.Create(path)
 	if err != nil {
 		return err
 	}
 	defer out.Close()
 
-	_, err = io.Copy(out, resp.Body)
-	return err
-}
-
-// createEmptyImage creates an empty file of the specified size in MB
-func createEmptyImage(path string, sizeMB int) error {
-	// Create the file
-	f, err := os.Create(path)
-	if err != nil {
-		return fmt.Errorf("failed to create file: %w", err)
+	hash := sha256.New()
+	if _, err := io.Copy(io.MultiWriter(out, hash), body); err != nil {
+		return err
 	}
-	defer f.Close()
-
-	// Truncate to the desired size (in bytes)
-	sizeBytes := int64(sizeMB) * 1024 * 1024
-	if err := f.Truncate(sizeBytes); err != nil {
-		return fmt.Errorf("failed to truncate file: %w", err)
+	if got := hex.EncodeToString(hash.Sum(nil)); got != fields[0] {
+		return fmt.Errorf("checksum mismatch for %s: got %s, want %s", url, got, fields[0])
 	}
-
-	return nil
-}
-
-// formatAndPopulateRootfs formats the image as ext4 and populates it using libguestfs
-func formatAndPopulateRootfs(imagePath, alpineTarball, binaryDestPath string, logger *rootfsLogger, phaseCallback func(CreatePhase)) error {
-	// Create guestfs handle
-	g, err := guestfs.Create()
-	if err != nil {
-		return fmt.Errorf("failed to create guestfs handle: %w", err)
-	}
-	defer g.Close()
-
-	// Add the drive
-	absPath, err := filepath.Abs(imagePath)
-	if err != nil {
-		return fmt.Errorf("failed to get absolute path: %w", err)
-	}
-
-	if err := g.Add_drive(absPath, &guestfs.OptargsAdd_drive{
-		Format_is_set:   true,
-		Format:          "raw",
-		Readonly_is_set: false,
-	}); err != nil {
-		return fmt.Errorf("failed to add drive: %w", err)
-	}
-
-	// Launch the appliance
-	logger.Info("Launching libguestfs appliance...")
-	if err := g.Launch(); err != nil {
-		return fmt.Errorf("failed to launch guestfs: %w", err)
-	}
-
-	// Get devices
-	devices, err := g.List_devices()
-	if err != nil {
-		return fmt.Errorf("failed to list devices: %w", err)
-	}
-	if len(devices) == 0 {
-		return fmt.Errorf("no devices found")
-	}
-	device := devices[0]
-
-	// Format device as ext4
-	logger.Info("Formatting device as ext4...")
-	if err := g.Mkfs("ext4", device, nil); err != nil {
-		return fmt.Errorf("failed to format device as ext4: %w", err)
-	}
-
-	// Trigger populate phase callback
-	if phaseCallback != nil {
-		phaseCallback(PhasePopulate)
-	}
-
-	// Mount the filesystem
-	logger.Info("Mounting filesystem...")
-	if err := g.Mount(device, "/"); err != nil {
-		return fmt.Errorf("failed to mount device: %w", err)
-	}
-
-	// Extract Alpine tarball
-	logger.Info("Extracting Alpine tarball...")
-	if err := g.Tar_in(alpineTarball, "/", &guestfs.OptargsTar_in{
-		Compress_is_set: true,
-		Compress:        "gzip",
-	}); err != nil {
-		return fmt.Errorf("failed to extract tarball: %w", err)
-	}
-
-	// Copy required libraries for dynamically linked binaries
-	logger.Info("Copying required glibc libraries...")
-
-	// Create /lib64 directory for glibc compatibility
-	if err := g.Mkdir_p("/lib64"); err != nil {
-		return fmt.Errorf("failed to create /lib64: %w", err)
-	}
-
-	// Copy ld-linux-x86-64.so.2 (dynamic linker) from host
-	if err := g.Upload("/lib64/ld-linux-x86-64.so.2", "/lib64/ld-linux-x86-64.so.2"); err != nil {
-		logger.Warn("Failed to copy dynamic linker, binary may not work if dynamically linked")
-	}
-
-	// Create init script
-	logger.Info("Creating init script...")
-	// Generate init script with the configured binary path
-	// Use empty string if no binary path configured (binary injection disabled)
-	initScript := fmt.Sprintf(initScriptTemplate, binaryDestPath, binaryDestPath, binaryDestPath)
-	if err := g.Write("/init", []byte(initScript)); err != nil {
-		return fmt.Errorf("failed to write init script: %w", err)
-	}
-
-	// Make init executable (mode 0755)
-	if err := g.Chmod(0755, "/init"); err != nil {
-		return fmt.Errorf("failed to chmod init script: %w", err)
-	}
-
-	// Create inittab
-	inittab := `::sysinit:/init
-::respawn:/sbin/getty 38400 ttyS0
-::ctrlaltdel:/sbin/reboot
-::shutdown:/bin/umount -a -r
-`
-	if err := g.Write("/etc/inittab", []byte(inittab)); err != nil {
-		return fmt.Errorf("failed to write inittab: %w", err)
-	}
-
-	// Unmount and shutdown
-	logger.Info("Finalizing rootfs...")
-	if err := g.Umount_all(); err != nil {
-		return fmt.Errorf("failed to unmount: %w", err)
-	}
-
-	if err := g.Shutdown(); err != nil {
-		return fmt.Errorf("failed to shutdown: %w", err)
-	}
-
-	return nil
-}
-
-// injectBinaryWithLibguestfs injects a binary into the rootfs using libguestfs
-func injectBinaryWithLibguestfs(imagePath, binaryPath, binaryDestPath string, logger *rootfsLogger) error {
-	// Create guestfs handle
-	g, err := guestfs.Create()
-	if err != nil {
-		return fmt.Errorf("failed to create guestfs handle: %w", err)
-	}
-	defer g.Close()
-
-	// Add the drive
-	absImagePath, err := filepath.Abs(imagePath)
-	if err != nil {
-		return fmt.Errorf("failed to get absolute image path: %w", err)
-	}
-
-	absBinaryPath, err := filepath.Abs(binaryPath)
-	if err != nil {
-		return fmt.Errorf("failed to get absolute binary path: %w", err)
-	}
-
-	if err := g.Add_drive(absImagePath, &guestfs.OptargsAdd_drive{
-		Format_is_set:   true,
-		Format:          "raw",
-		Readonly_is_set: false,
-	}); err != nil {
-		return fmt.Errorf("failed to add drive: %w", err)
-	}
-
-	// Launch the appliance
-	if err := g.Launch(); err != nil {
-		return fmt.Errorf("failed to launch guestfs: %w", err)
-	}
-
-	// Get devices
-	devices, err := g.List_devices()
-	if err != nil {
-		return fmt.Errorf("failed to list devices: %w", err)
-	}
-	if len(devices) == 0 {
-		return fmt.Errorf("no devices found")
-	}
-	device := devices[0]
-
-	// Mount the filesystem
-	if err := g.Mount(device, "/"); err != nil {
-		return fmt.Errorf("failed to mount device: %w", err)
-	}
-
-	// Create parent directory if it doesn't exist
-	destDir := filepath.Dir(binaryDestPath)
-	if err := g.Mkdir_p(destDir); err != nil {
-		return fmt.Errorf("failed to create directory %s: %w", destDir, err)
-	}
-
-	// Upload the binary
-	logger.Info(fmt.Sprintf("Uploading binary to %s...", binaryDestPath))
-	if err := g.Upload(absBinaryPath, binaryDestPath); err != nil {
-		return fmt.Errorf("failed to upload binary: %w", err)
-	}
-
-	// Make binary executable (mode 0755)
-	if err := g.Chmod(0755, binaryDestPath); err != nil {
-		return fmt.Errorf("failed to chmod binary: %w", err)
-	}
-
-	// Unmount and shutdown
-	if err := g.Umount_all(); err != nil {
-		return fmt.Errorf("failed to unmount: %w", err)
-	}
-
-	if err := g.Shutdown(); err != nil {
-		return fmt.Errorf("failed to shutdown: %w", err)
-	}
-
-	logger.Info("Binary injection complete!")
-	return nil
+	return out.Close()
 }

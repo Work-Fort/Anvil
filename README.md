@@ -142,12 +142,7 @@ The Linux kernel itself is licensed under GPL-2.0.
 
 ### Third-Party Dependencies
 
-This project uses [libguestfs](https://libguestfs.org/), which is licensed under
-GNU LGPL 2.1. Anvil dynamically links to libguestfs at runtime for rootfs
-creation functionality. Users can replace the libguestfs library without recompiling
-anvil.
-
-All other Go dependencies use permissive licenses (MIT, Apache 2.0, BSD, MPL 2.0)
+All Go dependencies use permissive licenses (MIT, Apache 2.0, BSD, MPL 2.0)
 that are compatible with Apache 2.0.
 
 See [NOTICE.md](NOTICE.md) for full third-party notices and license information.

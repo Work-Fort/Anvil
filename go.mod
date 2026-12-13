@@ -21,7 +21,6 @@ require (
 	github.com/ulikunitz/xz v0.5.15
 	golang.org/x/term v0.39.0
 	golang.org/x/text v0.28.0
-	libguestfs.org/guestfs v0.0.0
 )
 
 require (
@@ -92,5 +91,3 @@ require (
 	golang.org/x/sys v0.41.0 // indirect
 	gopkg.in/yaml.v3 v3.0.1 // indirect
 )
-
-replace libguestfs.org/guestfs => ./third_party/libguestfs.org/guestfs
