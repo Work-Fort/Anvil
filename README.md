@@ -85,29 +85,21 @@ This ensures sources came from kernel.org and builds weren't tampered with.
 
 ## Building Locally
 
-Install [Task](https://taskfile.dev) and build dependencies:
+Install [mise](https://mise.jdx.dev), then:
 
 ```bash
-# Install Task
-sh -c "$(curl -fsSL https://taskfile.dev/install.sh)" -- -d -b ~/.local/bin
+mise run build && mise run install:local
+anvil doctor                 # check for missing host tools
 
-# Install build dependencies
-task dev:install-deps
+# Build a kernel (from the repository root)
+anvil kernel build --version 6.18.62
 
-# Get latest kernel (download or build)
-task kernel:get
+# Boot-test it in Firecracker (requires /dev/kvm)
+anvil firecracker test
 
-# Build specific version
-task kernel:get KERNEL_VERSION=6.1
-
-# Test kernel in Firecracker VM (requires KVM)
-task firecracker:test-kernel
-
-# See all available tasks
-task --list
+# Usage guides for scripts and agents
+anvil skills list
 ```
-
-For detailed build instructions, security verification levels, and advanced usage, see the [full documentation](https://Work-Fort.github.io/Anvil).
 
 ## Documentation
 
@@ -124,8 +116,8 @@ For detailed build instructions, security verification levels, and advanced usag
 .github/workflows/     # GitHub Actions workflows
 configs/               # Firecracker kernel configurations
 keys/                  # PGP signing keys
-scripts/               # Build, signing, and testing scripts
-tasks/                 # Task runner configurations
+cmd/, pkg/             # CLI and library code
+.mise/tasks/           # Build, test and docs tasks
 ```
 
 ## Contributing

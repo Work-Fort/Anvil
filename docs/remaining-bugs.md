@@ -48,7 +48,7 @@ First seen in the scheduled "Check Signing Key Expiration" run 40198016923 (2026
 
 ## Bug #19: AGENTS.md and README describe a Taskfile layout that no longer exists
 
-**Status:** Open
+**Status:** Fixed on the bash-first CLI branch
 
 Both document `task ...` commands and `tasks/` namespaces. The repo uses `mise` tasks in `.mise/tasks/`. CLAUDE.md tells agents to read AGENTS.md, so they are given wrong build commands.
 
@@ -57,3 +57,21 @@ Both document `task ...` commands and `tasks/` namespaces. The repo uses `mise` 
 **Status:** Open
 
 The CLI's `--binary-dest` default is `/usr/bin/anvil`, but the binary injected by default is the embedded `vsock-server`, and `rootfs.Create` defaults to `/usr/bin/vsock-server`. CLI-made images therefore differ from the ones `firecracker test` and MCP create.
+
+## Bug #21: `signing remove <key-id>` ignores the key ID
+
+**Status:** Open (found by code reading)
+
+`cmd/signing/remove.go` requires a key ID, prints it, then calls `signing.RemoveKey()` with no argument, which removes the current key whatever ID was given.
+
+## Bug #22: `config get|list` print `github-token` in clear text
+
+**Status:** Open
+
+Scripts and agents that dump the configuration (plain or `--json`) expose the token in their logs. The removed MCP tools did the same.
+
+## Bug #23: repo config error example omits a required key
+
+**Status:** Open
+
+The "Example minimal config" printed for missing repo keys (`pkg/config/viper.go`) lists only `kernels.config.*`, but `kernels.archive.location` is also required.

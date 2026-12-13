@@ -1,5 +1,8 @@
 # Hexagonal Architecture for Anvil
 
+> **Note:** written before the MCP server was removed. Agents now use the CLI,
+> so read the MCP references below as historical.
+
 Design document examining how hexagonal (ports-and-adapters) architecture, as
 implemented in Nexus and Sharkfin, would apply to Anvil.
 
@@ -325,7 +328,7 @@ internal/infra/
 ├── localfs/          Implements ArtifactStore, ArchiveStore (XDG directories)
 ├── gpg/              Implements Signer (gopenpgp)
 ├── firecracker/      Implements FirecrackerManager (download + exec)
-└── mcp/              Driving adapter — MCP stdio server (current internal/mcp/)
+└── (MCP removed)     Agents drive the CLI; see `anvil skills`
 ```
 
 ### Driving Adapters
