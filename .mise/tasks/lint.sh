@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: Apache-2.0
 #MISE description="Run linters (go fmt check + go vet)"
+#MISE depends=["build:embed"]
 set -euo pipefail
 
 echo "Running go fmt..."

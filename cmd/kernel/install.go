@@ -15,6 +15,7 @@ func newInstallCmd() *cobra.Command {
 	var (
 		arch       string
 		setDefault bool
+		profile    string
 		outputJSON bool
 	)
 	cmd := &cobra.Command{
@@ -30,7 +31,7 @@ Use that name with "kernel info", "kernel set", "kernel remove" and
 			if arch == "" {
 				arch = kernel.HostArch()
 			}
-			stats, err := kernel.CachedBuild(args[0], arch, config.GlobalPaths)
+			stats, err := kernel.CachedBuild(args[0], arch, profile, config.GlobalPaths)
 			if err != nil {
 				return err
 			}
@@ -53,6 +54,7 @@ Use that name with "kernel info", "kernel set", "kernel remove" and
 	}
 	cmd.Flags().StringVarP(&arch, "arch", "a", "", "Architecture: x86_64 or aarch64 (default: host)")
 	cmd.Flags().BoolVar(&setDefault, "set-default", true, "Make this the default kernel")
+	cmd.Flags().StringVarP(&profile, "profile", "p", "", "Profile the kernel was built with")
 	cmdutil.JSONFlag(cmd, &outputJSON)
 	return cmd
 }
