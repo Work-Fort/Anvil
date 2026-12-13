@@ -137,8 +137,8 @@ If no version is specified, builds the latest stable kernel.`,
 				opts.Writer = os.Stderr
 			}
 
-			var builds []kernel.BuildStats
-			opts.StatsCallback = func(stats kernel.BuildStats) { builds = append(builds, stats) }
+			var builds []buildSummary
+			opts.StatsCallback = func(stats kernel.BuildStats) { builds = append(builds, summarize(stats)) }
 
 			if err := kernel.Build(opts, config.GlobalPaths); err != nil {
 				return fmt.Errorf("%w (log: %s)", err, logFile)

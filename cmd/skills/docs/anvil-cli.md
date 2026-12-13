@@ -34,7 +34,7 @@ Use a temporary directory and `anvil init` there.
 
 | Task | Command |
 |------|---------|
-| Installed kernels | `anvil kernel list --json`, `anvil kernel info <v> --json` |
+| Installed kernels | `anvil kernel list --json`, `anvil kernel info <installed-version> --json` |
 | Check a version on kernel.org | `anvil kernel version-check [v] --json` |
 | Download, default, remove | `anvil kernel get|set|remove <v>` |
 | Build and install | `anvil kernel build`, `anvil kernel install <v>` |

@@ -3,6 +3,7 @@ package kernel
 
 import (
 	"fmt"
+	"path/filepath"
 
 	"github.com/Work-Fort/Anvil/cmd/cmdutil"
 	"github.com/Work-Fort/Anvil/pkg/config"
@@ -19,7 +20,12 @@ func newInstallCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "install <version>",
 		Short: "Install a kernel from the build cache",
-		Args:  cobra.ExactArgs(1),
+		Long: `Install a kernel from the build cache.
+
+Each install gets its own timestamped name, such as 6.18.67-20261213T042147.
+Use that name with "kernel info", "kernel set", "kernel remove" and
+"firecracker test".`,
+		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if arch == "" {
 				arch = kernel.HostArch()
@@ -28,14 +34,20 @@ func newInstallCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			path, err := kernel.InstallBuiltKernel(stats, setDefault, config.GlobalPaths)
+			name, err := kernel.InstallBuiltKernel(stats, setDefault, config.GlobalPaths)
 			if err != nil {
 				return err
 			}
 			if outputJSON {
-				return cmdutil.WriteJSON(cmd, map[string]any{"version": args[0], "arch": arch, "install_path": path, "set_default": setDefault})
+				return cmdutil.WriteJSON(cmd, map[string]any{
+					"kernel_version":    args[0],
+					"arch":              arch,
+					"installed_version": name,
+					"path":              filepath.Join(config.GlobalPaths.KernelsDir, name),
+					"set_default":       setDefault,
+				})
 			}
-			fmt.Fprintf(cmd.OutOrStdout(), "Installed %s (%s) to %s\n", args[0], arch, path)
+			fmt.Fprintf(cmd.OutOrStdout(), "Installed %s (%s) as %s\n", args[0], arch, name)
 			return nil
 		},
 	}
@@ -48,7 +60,7 @@ func newInstallCmd() *cobra.Command {
 func newInfoCmd() *cobra.Command {
 	var outputJSON bool
 	cmd := &cobra.Command{
-		Use:   "info <version>",
+		Use:   "info <installed-version>",
 		Short: "Show details of an installed kernel",
 		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {

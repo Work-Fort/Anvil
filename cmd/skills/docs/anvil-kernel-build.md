@@ -29,7 +29,11 @@ printed to stdout on success. `anvil context --json` shows `kernel_build_dir`.
 ## After the build
 
 ```sh
-anvil kernel install <version> --arch x86_64
-anvil firecracker test --kernel-version <version> --json   # needs /dev/kvm
+anvil kernel install <version> --arch x86_64 --json       # prints installed_version
+anvil firecracker test --kernel-version <installed_version> --json   # needs /dev/kvm
 anvil archive add <version> --arch x86_64                  # repo mode
 ```
+
+An install gets its own timestamped name (`<version>-<timestamp>`). `kernel
+info`, `kernel set`, `kernel remove` and `firecracker test` take that name;
+`kernel list --json` shows it.
