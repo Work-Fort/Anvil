@@ -2,10 +2,9 @@
 package kernel
 
 import (
-	"encoding/json"
 	"fmt"
-	"os"
 
+	"github.com/Work-Fort/Anvil/cmd/cmdutil"
 	"github.com/Work-Fort/Anvil/pkg/kernel"
 	"github.com/spf13/cobra"
 )
@@ -34,10 +33,8 @@ If no version is specified, checks the latest stable kernel.`,
 			}
 
 			if outputJSON {
-				enc := json.NewEncoder(os.Stdout)
-				enc.SetIndent("", "  ")
-				if encErr := enc.Encode(result); encErr != nil {
-					return encErr
+				if err := cmdutil.WriteJSON(cmd, result); err != nil {
+					return err
 				}
 			} else {
 				// Human-readable output
@@ -58,7 +55,7 @@ If no version is specified, checks the latest stable kernel.`,
 		},
 	}
 
-	cmd.Flags().BoolVar(&outputJSON, "json", false, "Output result as JSON")
+	cmdutil.JSONFlag(cmd, &outputJSON)
 
 	return cmd
 }

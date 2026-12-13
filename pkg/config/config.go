@@ -113,10 +113,6 @@ func InitPaths() error {
 	return nil
 }
 
-// userModeOverride forces user mode when true, regardless of cwd.
-// Used by the MCP server's set_user_mode tool.
-var userModeOverride bool
-
 // IsRepoMode returns true when a anvil.yaml exists in the current
 // working directory, meaning the CLI is operating within a managed repository.
 func IsRepoMode() bool {
@@ -126,15 +122,7 @@ func IsRepoMode() bool {
 
 // IsUserMode returns true when operating in user mode (XDG paths).
 func IsUserMode() bool {
-	if userModeOverride {
-		return true
-	}
 	return !IsRepoMode()
-}
-
-// SetUserModeOverride forces user mode regardless of cwd.
-func SetUserModeOverride(override bool) {
-	userModeOverride = override
 }
 
 // InitDirs creates all necessary directories

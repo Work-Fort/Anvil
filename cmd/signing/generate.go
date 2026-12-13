@@ -7,7 +7,6 @@ import (
 
 	"github.com/Work-Fort/Anvil/pkg/config"
 	"github.com/Work-Fort/Anvil/pkg/signing"
-	"github.com/Work-Fort/Anvil/pkg/ui"
 	"github.com/spf13/cobra"
 )
 
@@ -66,7 +65,7 @@ Options can be set via flags or will use defaults.`,
 			var password string
 			var err error
 			if config.GetSigningEncryptedKeys() {
-				password, err = ui.PasswordInputConfirm(
+				password, err = newKeyPassword(
 					"Enter password to encrypt signing key",
 					"Confirm password",
 				)
