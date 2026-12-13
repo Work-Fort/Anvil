@@ -3,7 +3,6 @@ package buildkernel
 
 import (
 	"fmt"
-	"io"
 	"os"
 	"path/filepath"
 
@@ -132,17 +131,11 @@ If no version is specified, builds the latest stable kernel.`,
 				}
 				logFile = filepath.Join(config.GlobalPaths.KernelBuildDir, "build-"+arch+".log")
 			}
-			log, err := os.Create(logFile)
-			if err != nil {
-				return fmt.Errorf("failed to create log file: %w", err)
-			}
-			defer log.Close()
-
-			var console io.Writer = os.Stdout
+			opts.LogFile = logFile
+			opts.Writer = os.Stdout
 			if outputJSON {
-				console = os.Stderr
+				opts.Writer = os.Stderr
 			}
-			opts.Writer = io.MultiWriter(console, log)
 
 			var builds []kernel.BuildStats
 			opts.StatsCallback = func(stats kernel.BuildStats) { builds = append(builds, stats) }
