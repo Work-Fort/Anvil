@@ -81,3 +81,17 @@ The "Example minimal config" printed for missing repo keys (`pkg/config/viper.go
 **Status:** Open (relevant to pinned kernel series)
 
 `ValidateVersion` checks `releases.json`, which lists only the latest release of each series. On 2026-12-13 it has 6.18.67, so 6.18.62 (the guest kernel the Kata cluster runs) is rejected, although its tarball is still published. Pinned, reproducible builds need a check that accepts older point releases.
+
+## Bug #25: `master` does not build from a clean checkout (`cmd/archive` missing)
+
+**Status:** Fixed
+
+The unanchored `archive/` rule in `.gitignore`, meant for the signed release archive at the repository root, also matched `cmd/archive/`. The package added with the bash-first CLI (anvil#3) was therefore never committed, while `cmd/root.go` imports it. CI passed only in the working tree that still held the files.
+
+**Fix:** Anchored the rule to `/archive/` and restored `cmd/archive/archive.go`. Before merging, run `mise ci` in a fresh clone when a change adds a directory.
+
+## Bug #26: `firecracker test` cannot run inside the stock Kata guest
+
+**Status:** Open (environment limitation, reported in #workfort#2886)
+
+The stock Kata 3.27.0-era guest kernel (`vmlinux-6.18.62-211`) is built without `CONFIG_KVM` / `CONFIG_KVM_AMD`, so there is no `/dev/kvm` in the agent container even though the host has nested virtualisation and the guest CPU exposes `svm`. The boot check owed before a release tag needs either an allowlisted KVM execution path or a guest kernel with KVM enabled (a candidate for the Phase 3 `kata` profile; Intel hosts would also need `CONFIG_KVM_INTEL`).
