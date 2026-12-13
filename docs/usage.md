@@ -417,7 +417,7 @@ anvil version
 
 ```bash
 anvil kernel install <version> --arch x86_64     # from the build cache
-anvil kernel info <version> --json
+anvil kernel info <installed-version> --json   # name printed by install
 anvil kernel config get <file> CONFIG_VIRTIO
 anvil kernel config set <file> CONFIG_TUN y
 anvil kernel config list <file> --filter virtio

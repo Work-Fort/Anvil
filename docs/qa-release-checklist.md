@@ -85,7 +85,7 @@ configs in `configs/` are used.
 ### Install
 
 - [ ] `anvil kernel install <version> --arch x86_64` — installs from cache
-- [ ] `anvil kernel info <version> --json` — shows files, is_default=true
+- [ ] `anvil kernel info <installed_version> --json` — shows files, is_default=true
 - [ ] `anvil kernel install <version> --arch aarch64` — installs aarch64 from cache
 - [ ] `anvil kernel list` — shows the version
 
