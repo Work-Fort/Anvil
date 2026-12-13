@@ -125,3 +125,9 @@ The import searched `gpg --fingerprint` output, which spaces the digits, for the
 **Status:** Fixed
 
 `cp` cannot overwrite a running binary (`Text file busy`). The task now uses `install`, which replaces the file.
+
+## Bug #32: an unpublished kernel fails the release workflow instead of skipping
+
+**Status:** Fixed
+
+`build-kernel.yml` captured `version-check --json` with `2>&1`, so the CLI's `Error:` line followed the JSON, `jq` could not parse it, and the run took the infrastructure-error branch. Only stdout is captured now. The same line is in the upstream workflow from before the refactor.
