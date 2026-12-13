@@ -10,8 +10,8 @@ with your shell and read the log file while they run.
 
 ```sh
 anvil doctor --arch x86_64
-anvil kernel version-check 6.18.62 --json
-anvil kernel build --version 6.18.62 --arch x86_64 \
+anvil kernel version-check <version> --json
+anvil kernel build --version <version> --arch x86_64 \
   --config configs/microvm-kernel-x86_64.config \
   --json > build.json 2> build.err
 ```
@@ -29,7 +29,7 @@ printed to stdout on success. `anvil context --json` shows `kernel_build_dir`.
 ## After the build
 
 ```sh
-anvil kernel install 6.18.62 --arch x86_64
-anvil firecracker test --kernel-version 6.18.62 --json   # needs /dev/kvm
-anvil archive add 6.18.62 --arch x86_64                  # repo mode
+anvil kernel install <version> --arch x86_64
+anvil firecracker test --kernel-version <version> --json   # needs /dev/kvm
+anvil archive add <version> --arch x86_64                  # repo mode
 ```

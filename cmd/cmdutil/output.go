@@ -18,3 +18,8 @@ func WriteJSON(cmd *cobra.Command, v any) error {
 	enc.SetIndent("", "  ")
 	return enc.Encode(v)
 }
+
+// List returns items, or an empty slice, so that JSON shows [] rather than null.
+func List[T any](items []T) []T {
+	return append([]T{}, items...)
+}

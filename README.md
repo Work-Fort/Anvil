@@ -92,7 +92,7 @@ mise run build && mise run install:local
 anvil doctor                 # check for missing host tools
 
 # Build a kernel (from the repository root)
-anvil kernel build --version 6.18.62
+anvil kernel build --version <version>
 
 # Boot-test it in Firecracker (requires /dev/kvm)
 anvil firecracker test

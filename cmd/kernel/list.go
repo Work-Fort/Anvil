@@ -28,7 +28,7 @@ func newListCmd() *cobra.Command {
 				return err
 			}
 			if outputJSON {
-				return cmdutil.WriteJSON(cmd, map[string]any{"arch": arch, "count": len(kernels), "kernels": kernels})
+				return cmdutil.WriteJSON(cmd, map[string]any{"arch": arch, "count": len(kernels), "kernels": cmdutil.List(kernels)})
 			}
 
 			theme := config.CurrentTheme
