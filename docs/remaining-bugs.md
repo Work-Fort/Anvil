@@ -75,3 +75,9 @@ Scripts and agents that dump the configuration (plain or `--json`) expose the to
 **Status:** Open
 
 The "Example minimal config" printed for missing repo keys (`pkg/config/viper.go`) lists only `kernels.config.*`, but `kernels.archive.location` is also required.
+
+## Bug #24: only the newest release of each kernel series can be built by default
+
+**Status:** Open (relevant to pinned kernel series)
+
+`ValidateVersion` checks `releases.json`, which lists only the latest release of each series. On 2026-12-13 it has 6.18.67, so 6.18.62 (the guest kernel the Kata cluster runs) is rejected, although its tarball is still published. Pinned, reproducible builds need a check that accepts older point releases.

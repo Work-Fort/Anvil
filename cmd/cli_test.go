@@ -8,6 +8,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/Work-Fort/Anvil/pkg/config"
 )
 
 // runCLI executes the root command with isolated XDG directories.
@@ -17,7 +19,17 @@ func runCLI(t *testing.T, args ...string) (string, error) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// Never touch the developer's real anvil directories
+	root := t.TempDir()
+	for _, name := range []string{"XDG_DATA_HOME", "XDG_CACHE_HOME", "XDG_CONFIG_HOME"} {
+		t.Setenv(name, filepath.Join(root, name))
+	}
+	previous := config.GlobalPaths
+	if err := config.InitPaths(); err != nil {
+		t.Fatal(err)
+	}
 	t.Cleanup(func() {
+		config.GlobalPaths = previous
 		if err := os.Chdir(wd); err != nil {
 			t.Fatal(err)
 		}
@@ -78,7 +90,26 @@ func TestKernelConfigCommands(t *testing.T) {
 	}
 }
 
-func TestRepoFlag(t *testing.T) {
+func TestEmptyListsAreJSONArrays(t *testing.T) {
+	repo := newTestRepo(t)
+	for key, args := range map[string][]string{
+		"kernels":  {"kernel", "list", "--json"},
+		"versions": {"firecracker", "list", "--json"},
+		"archives": {"archive", "list", "--repo", repo, "--json"},
+	} {
+		out, err := runCLI(t, args...)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got, ok := decode(t, out)[key].([]any); !ok || len(got) != 0 {
+			t.Errorf("%v: %s = %v, want an empty array", args, key, decode(t, out)[key])
+		}
+	}
+}
+
+// newTestRepo creates a minimal repo and resets --repo after the test.
+func newTestRepo(t *testing.T) string {
+	t.Helper()
 	repo := t.TempDir()
 	t.Cleanup(func() {
 		if err := rootCmd.PersistentFlags().Set("repo", ""); err != nil {
@@ -88,6 +119,11 @@ func TestRepoFlag(t *testing.T) {
 	writeFile(t, filepath.Join(repo, "x86.config"), "")
 	writeFile(t, filepath.Join(repo, "arm.config"), "")
 	writeFile(t, filepath.Join(repo, "anvil.yaml"), "kernels:\n  config:\n    x86_64: x86.config\n    aarch64: arm.config\n  archive:\n    location: archive\n")
+	return repo
+}
+
+func TestRepoFlag(t *testing.T) {
+	repo := newTestRepo(t)
 
 	out, err := runCLI(t, "context", "--repo", repo, "--json")
 	if err != nil {

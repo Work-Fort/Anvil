@@ -30,7 +30,7 @@ func newVersionsCmd() *cobra.Command {
 				return err
 			}
 			if outputJSON {
-				return cmdutil.WriteJSON(cmd, map[string]any{"count": len(versions), "versions": versions})
+				return cmdutil.WriteJSON(cmd, map[string]any{"count": len(versions), "versions": cmdutil.List(versions)})
 			}
 
 			theme := config.CurrentTheme

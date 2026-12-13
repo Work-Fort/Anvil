@@ -416,8 +416,8 @@ anvil version
 ## anvil kernel install / info / config
 
 ```bash
-anvil kernel install 6.18.62 --arch x86_64     # from the build cache
-anvil kernel info 6.18.62 --json
+anvil kernel install <version> --arch x86_64     # from the build cache
+anvil kernel info <version> --json
 anvil kernel config get <file> CONFIG_VIRTIO
 anvil kernel config set <file> CONFIG_TUN y
 anvil kernel config list <file> --filter virtio
@@ -429,9 +429,9 @@ anvil kernel config diff <file-a> <file-b>
 Needs `kernels.archive.location` in the repository's `anvil.yaml`.
 
 ```bash
-anvil archive add 6.18.62 --arch x86_64
+anvil archive add <version> --arch x86_64
 anvil archive list --json
-anvil archive get 6.18.62 --arch x86_64
+anvil archive get <version> --arch x86_64
 ```
 
 ## anvil context / doctor / skills
