@@ -90,7 +90,7 @@ Note: The binary is built with `DISABLE_UPDATE=true`, so `anvil update` will dir
 - **Build Time**: ~5 seconds on modern hardware
 - **Update Flag**: Built with `DISABLE_UPDATE=true` so `anvil update` directs users to their package manager
 - **Build Dependencies**: `go`, `git` (compile-time only)
-- **Runtime Dependencies**: `libguestfs`
+- **Runtime Dependencies**: `e2fsprogs`, `tar`, `coreutils`, `fakeroot`
 - **Architectures**: x86_64 and aarch64
 
 ## Troubleshooting

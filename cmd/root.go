@@ -11,6 +11,7 @@ import (
 	"github.com/Work-Fort/Anvil/cmd/buildkernel"
 	"github.com/Work-Fort/Anvil/cmd/clean"
 	configCmd "github.com/Work-Fort/Anvil/cmd/config"
+	"github.com/Work-Fort/Anvil/cmd/doctor"
 	"github.com/Work-Fort/Anvil/cmd/firecracker"
 	initcmd "github.com/Work-Fort/Anvil/cmd/init"
 	"github.com/Work-Fort/Anvil/cmd/kernel"
@@ -143,6 +144,7 @@ func init() {
 	rootCmd.AddCommand(buildKernelAlias)
 	rootCmd.AddCommand(clean.NewCleanCmd())
 	rootCmd.AddCommand(configCmd.NewConfigCmd())
+	rootCmd.AddCommand(doctor.NewDoctorCmd())
 	rootCmd.AddCommand(firecracker.NewFirecrackerCmd())
 	rootCmd.AddCommand(initcmd.GetInitCmd())
 	rootCmd.AddCommand(kernel.NewKernelCmd())

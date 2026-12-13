@@ -161,7 +161,7 @@ pkg/download/     HTTP client with progress (well-isolated adapter)
 pkg/github/       GitHub API client (well-isolated adapter)
 pkg/config/       Viper config + XDG paths + theme
 pkg/kconfig/      Kernel config parsing (mostly pure)
-pkg/rootfs/       Alpine rootfs creation via libguestfs
+pkg/rootfs/       Alpine rootfs creation via mke2fs
 pkg/util/         Compression, checksums
 pkg/init/         Repository initialization logic
 pkg/ui/           TUI components (Bubble Tea)

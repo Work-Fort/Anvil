@@ -3,7 +3,6 @@ package mcp
 
 import (
 	"context"
-	"os/exec"
 	"runtime"
 
 	"github.com/Work-Fort/Anvil/pkg/config"
@@ -53,31 +52,11 @@ func handleCheckBuildTools(_ context.Context, req gomcp.CallToolRequest) (*gomcp
 		arch = "aarch64"
 	}
 
-	crossCompile := arch != runtime.GOARCH && !(arch == "x86_64" && runtime.GOARCH == "amd64") && !(arch == "aarch64" && runtime.GOARCH == "arm64")
-
-	// Check required tools
-	tools := []string{"make", "gcc", "flex", "bison", "bc", "perl", "xz"}
-	if crossCompile {
-		if arch == "aarch64" {
-			tools = append(tools, "aarch64-linux-gnu-gcc")
-		} else if arch == "x86_64" {
-			tools = append(tools, "x86_64-linux-gnu-gcc")
-		}
-	}
-
-	var missing []string
-	var found []string
-	for _, tool := range tools {
-		if _, err := exec.LookPath(tool); err != nil {
-			missing = append(missing, tool)
-		} else {
-			found = append(found, tool)
-		}
-	}
+	found, missing := kernel.CheckTools(arch)
 
 	return jsonResult(map[string]any{
 		"arch":          arch,
-		"cross_compile": crossCompile,
+		"cross_compile": arch != kernel.HostArch(),
 		"found":         found,
 		"missing":       missing,
 		"ready":         len(missing) == 0,

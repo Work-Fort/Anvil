@@ -12,6 +12,8 @@
 
 ## Bug #15: CLI build fails on Ubuntu 26.04 runners (libguestfs 1.58 header vs vendored 1.52 bindings)
 
+**Superseded:** libguestfs and its vendored bindings have since been removed.
+
 **Status:** Fixed — bindings re-vendored at 1.58.1 and all workflows pinned to `ubuntu-26.04` / `ubuntu-26.04-arm`
 
 GitHub's `ubuntu-latest` label moved to Ubuntu 26.04 (Oct 2026), which ships `libguestfs-dev` 1.58.1. The vendored Go bindings in `third_party/libguestfs.org/guestfs` were generated from libguestfs 1.52.0. In upstream libguestfs (1.54+), the `guestfs_application2` struct field `app2_spare1` was renamed to `app2_class`, so cgo fails:
@@ -28,13 +30,13 @@ First seen in the scheduled "Check Signing Key Expiration" run 40198016923 (2026
 
 ## Bug #16: rootfs creation is x86_64-only
 
-**Status:** Open (found by code reading, not reproduced)
+**Status:** Fixed on the libguestfs-removal branch: the Alpine architecture follows the host and the host glibc loader is no longer copied. Not yet verified on aarch64 hardware.
 
 `pkg/rootfs/rootfs.go` hardcodes the x86_64 Alpine minirootfs URL and uploads the host's `/lib64/ld-linux-x86-64.so.2`. On an aarch64 host the embedded `vsock-server` is arm64 while the userland is x86_64, so the image cannot work. A failed loader upload is only a warning.
 
 ## Bug #17: Alpine tarball is unverified and uses a fixed temp path
 
-**Status:** Open (found by code reading)
+**Status:** Fixed on the libguestfs-removal branch: private temp directory and SHA-256 check. The checksum comes from the same mirror, so it detects corruption but not a compromised mirror.
 
 `rootfs.Create` downloads to `$TMPDIR/alpine-minirootfs.tar.gz` with no checksum or signature check. The predictable path lets concurrent runs overwrite each other, and `os.Create` follows a pre-planted symlink.
 
@@ -49,3 +51,9 @@ First seen in the scheduled "Check Signing Key Expiration" run 40198016923 (2026
 **Status:** Open
 
 Both document `task ...` commands and `tasks/` namespaces. The repo uses `mise` tasks in `.mise/tasks/`. CLAUDE.md tells agents to read AGENTS.md, so they are given wrong build commands.
+
+## Bug #20: `create-rootfs --inject-binary` installs vsock-server as `/usr/bin/anvil`
+
+**Status:** Open
+
+The CLI's `--binary-dest` default is `/usr/bin/anvil`, but the binary injected by default is the embedded `vsock-server`, and `rootfs.Create` defaults to `/usr/bin/vsock-server`. CLI-made images therefore differ from the ones `firecracker test` and MCP create.
