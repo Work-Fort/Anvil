@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: Apache-2.0
 #MISE description="Find unused code with staticcheck"
+#MISE depends=["build:embed"]
 set -euo pipefail
 
 export PATH="$PATH:$(go env GOPATH)/bin"
