@@ -25,3 +25,27 @@ First seen in the scheduled "Check Signing Key Expiration" run 40198016923 (2026
 **Fix:** Re-vendored `guestfs.go` from Ubuntu 26.04's `golang-guestfs-dev` 1.58.1 package (the test files and `go.mod` are unchanged upstream between 1.52.0 and 1.58.1) and bumped the default vendor version to 1.58.1. Workflows now pin `ubuntu-26.04` / `ubuntu-26.04-arm` instead of floating on `ubuntu-latest`.
 
 **Compatibility note:** Building from source now requires libguestfs >= 1.54 headers (e.g. Ubuntu 26.04, current Arch). Release binaries are unaffected: a binary built on 26.04 needs only GLIBC_2.34 and is lazily bound, so it runs against libguestfs 1.52 on Ubuntu 24.04 (verified with `anvil version`). It references 8 symbols absent from 1.52 (`guestfs_command_out`, `guestfs_sh_out`, etc.) that Anvil never calls.
+
+## Bug #16: rootfs creation is x86_64-only
+
+**Status:** Open (found by code reading, not reproduced)
+
+`pkg/rootfs/rootfs.go` hardcodes the x86_64 Alpine minirootfs URL and uploads the host's `/lib64/ld-linux-x86-64.so.2`. On an aarch64 host the embedded `vsock-server` is arm64 while the userland is x86_64, so the image cannot work. A failed loader upload is only a warning.
+
+## Bug #17: Alpine tarball is unverified and uses a fixed temp path
+
+**Status:** Open (found by code reading)
+
+`rootfs.Create` downloads to `$TMPDIR/alpine-minirootfs.tar.gz` with no checksum or signature check. The predictable path lets concurrent runs overwrite each other, and `os.Create` follows a pre-planted symlink.
+
+## Bug #18: x86_64 kernel builds do not cross-compile from aarch64 hosts
+
+**Status:** Open (found by code reading, not reproduced)
+
+`pkg/kernel/build.go` passes `ARCH`/`CROSS_COMPILE` only for aarch64 targets. An x86_64 target on an aarch64 host runs plain `make`, which builds for the host architecture. The aarch64 path also hardcodes `CROSS_COMPILE=aarch64-linux-gnu-`, even on native aarch64 hosts that may not have that prefixed toolchain.
+
+## Bug #19: AGENTS.md and README describe a Taskfile layout that no longer exists
+
+**Status:** Open
+
+Both document `task ...` commands and `tasks/` namespaces. The repo uses `mise` tasks in `.mise/tasks/`. CLAUDE.md tells agents to read AGENTS.md, so they are given wrong build commands.
