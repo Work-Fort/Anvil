@@ -24,6 +24,15 @@ jobs:
         with:
           fetch-depth: 0  # Required for conventional commits
 
+      - name: Reject unauthorized breaking-change commits
+        run: |
+          last="$(git describe --tags --abbrev=0 --match 'cli-v[0-9]*' HEAD 2>/dev/null || true)"
+          if [ -n "$last" ]; then
+            bash .mise/tasks/check/breaking "$last..HEAD"
+          else
+            echo "no previous cli-v[0-9]* tag; skipping"
+          fi
+
       - name: Bump version and create tag
         id: tag_version
         uses: mathieudutour/github-tag-action@v6.2
