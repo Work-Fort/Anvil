@@ -9,8 +9,8 @@ BINARY_NAME=anvil
 
 INSTALL_DIR="$HOME/.local/bin"
 mkdir -p "$INSTALL_DIR"
-cp "$BUILD_DIR/$BINARY_NAME" "$INSTALL_DIR/$BINARY_NAME"
-chmod +x "$INSTALL_DIR/$BINARY_NAME"
+# install replaces the file, so it works while the old binary is running
+install -m 755 "$BUILD_DIR/$BINARY_NAME" "$INSTALL_DIR/$BINARY_NAME"
 echo "✓ Installed to $INSTALL_DIR/$BINARY_NAME"
 
 if ! echo "$PATH" | grep -q "$INSTALL_DIR"; then

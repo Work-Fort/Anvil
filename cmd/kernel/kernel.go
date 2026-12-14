@@ -31,6 +31,9 @@ func NewKernelCmd() *cobra.Command {
 	cmd.AddCommand(newSetCmd())
 	cmd.AddCommand(newRemoveCmd())
 	cmd.AddCommand(newVersionCheckCmd())
+	cmd.AddCommand(newInstallCmd())
+	cmd.AddCommand(newInfoCmd())
+	cmd.AddCommand(newConfigCmd())
 
 	return cmd
 }

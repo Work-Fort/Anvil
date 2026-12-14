@@ -2,6 +2,7 @@
 package kernel
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -39,7 +40,9 @@ type BuildOptions struct {
 	Arch              string
 	VerificationLevel string
 	ConfigFile        string
+	Profile           string           // Optional: firecracker or kata
 	Writer            io.Writer        // Optional: custom writer for build output (for TUI streaming)
+	LogFile           string           // Optional: also write build output to this file
 	ProgressCallback  func(float64)    // Optional: callback for download progress (0.0 to 1.0)
 	PhaseCallback     func(BuildPhase) // Optional: callback for phase transitions
 	StatsCallback     func(BuildStats) // Optional: callback for final build statistics
@@ -62,6 +65,7 @@ type BuildStats struct {
 	OutputPath        string
 	CompressedPath    string
 	BuildTimestamp    time.Time // Timestamp when build completed
+	Profile           string    `json:",omitempty"`
 }
 
 // Kernel.org autosigner key (signs sha256sums.asc)
@@ -121,6 +125,10 @@ func Build(opts BuildOptions, paths *config.Paths) error {
 		return fmt.Errorf("unsupported architecture: %s (supported: x86_64, aarch64, all)", opts.Arch)
 	}
 
+	if err := ValidateProfile(opts.Profile); err != nil {
+		return err
+	}
+
 	// Validate verification level
 	if opts.VerificationLevel != "high" && opts.VerificationLevel != "medium" && opts.VerificationLevel != "disabled" {
 		return fmt.Errorf("invalid verification level: %s (must be: high, medium, disabled)", opts.VerificationLevel)
@@ -136,6 +144,27 @@ func Build(opts BuildOptions, paths *config.Paths) error {
 	ctx := opts.Context
 	if ctx == nil {
 		ctx = context.Background()
+	}
+
+	if err := os.MkdirAll(paths.KernelBuildDir, 0755); err != nil {
+		return fmt.Errorf("failed to create build directory: %w", err)
+	}
+	unlock, err := lockBuildDir(paths.KernelBuildDir)
+	if err != nil {
+		return err
+	}
+	defer unlock()
+
+	// Created only once the lock is held, so that a refused build cannot
+	// truncate the log of the running one
+	if opts.LogFile != "" {
+		log, err := os.Create(opts.LogFile)
+		if err != nil {
+			return fmt.Errorf("failed to create log file: %w", err)
+		}
+		defer log.Close()
+		writer = io.MultiWriter(writer, log)
+		opts.Writer = writer
 	}
 
 	// Handle "all" architecture - build for both x86_64 and aarch64
@@ -178,7 +207,7 @@ func runBuild(opts BuildOptions, paths *config.Paths, logger *buildLogger, progr
 		}
 	}
 	buildDir := filepath.Join(paths.KernelBuildDir, "build")
-	artifactsDir := filepath.Join(paths.KernelBuildDir, "artifacts")
+	artifactsDir := ArtifactsDir(paths, opts.Profile)
 
 	// Create directories
 	if err := os.MkdirAll(buildDir, 0755); err != nil {
@@ -317,7 +346,7 @@ func runBuild(opts BuildOptions, paths *config.Paths, logger *buildLogger, progr
 		phaseCallback(PhaseConfigure)
 	}
 	configureStart = time.Now()
-	if err := applyKernelConfig(logger, opts, kernelSrcDir, ctx); err != nil {
+	if err := applyKernelConfig(logger, opts, version, kernelSrcDir, ctx); err != nil {
 		return err
 	}
 	configureDuration = time.Since(configureStart)
@@ -355,6 +384,7 @@ func runBuild(opts BuildOptions, paths *config.Paths, logger *buildLogger, progr
 		compileDuration,
 		packageDuration,
 	)
+	stats.Profile = opts.Profile
 
 	// Write build stats to per-arch JSON file in artifacts directory
 	statsFile := filepath.Join(artifactsDir, BuildStatsFile(opts.Arch))
@@ -426,7 +456,7 @@ func CheckKernelInstalled(stats BuildStats, paths *config.Paths) (bool, string, 
 
 // CheckCachedBuild checks if a completed build exists for the given version and arch.
 // If arch is empty, it defaults to the host architecture.
-func CheckCachedBuild(version, arch string, paths *config.Paths) (bool, string, error) {
+func CheckCachedBuild(version, arch, profile string, paths *config.Paths) (bool, string, error) {
 	if arch == "" {
 		var err error
 		arch, err = config.GetArch()
@@ -434,7 +464,7 @@ func CheckCachedBuild(version, arch string, paths *config.Paths) (bool, string, 
 			return false, "", err
 		}
 	}
-	artifactsDir := filepath.Join(paths.KernelBuildDir, "artifacts")
+	artifactsDir := ArtifactsDir(paths, profile)
 	statsFile := filepath.Join(artifactsDir, BuildStatsFile(arch))
 
 	// Check if build-stats.json exists
@@ -590,8 +620,14 @@ func ArchiveInstalledKernel(stats BuildStats, archiveDir string) error {
 	parts := strings.Split(base, "-")
 	arch := parts[len(parts)-1]
 
+	// A profile gets its own entry, such as 6.18.62-kata
+	entry := stats.KernelVersion
+	if stats.Profile != "" {
+		entry += "-" + stats.Profile
+	}
+
 	// Create arch/version subdirectory
-	versionDir := filepath.Join(archiveDir, arch, stats.KernelVersion)
+	versionDir := filepath.Join(archiveDir, arch, entry)
 	if err := os.MkdirAll(versionDir, 0755); err != nil {
 		return fmt.Errorf("failed to create archive directory: %w", err)
 	}
@@ -620,8 +656,8 @@ func ArchiveInstalledKernel(stats BuildStats, archiveDir string) error {
 	}
 
 	// Update archive/index.json: path is relative to archiveDir
-	kernelPath := filepath.Join(arch, stats.KernelVersion, filepath.Base(stats.CompressedPath))
-	return updateArchiveIndex(archiveDir, arch, stats.KernelVersion, kernelPath)
+	kernelPath := filepath.Join(arch, entry, filepath.Base(stats.CompressedPath))
+	return updateArchiveIndex(archiveDir, arch, entry, kernelPath)
 }
 
 // generateSHA256SUMS concatenates all *.sha256 files in dir into a single
@@ -793,60 +829,6 @@ func GetLatestKernelVersion() (string, error) {
 	return release.LatestStable.Version, nil
 }
 
-// ValidateVersion checks if a kernel version exists in kernel.org releases
-func ValidateVersion(version string) error {
-	// Fetch releases from kernel.org
-	resp, err := http.Get("https://www.kernel.org/releases.json")
-	if err != nil {
-		// If we can't reach kernel.org, allow the version (might be offline build)
-		return nil
-	}
-	defer resp.Body.Close()
-
-	if resp.StatusCode != http.StatusOK {
-		// If API fails, allow the version
-		return nil
-	}
-
-	// Parse the full releases structure to get all available versions
-	var data map[string]interface{}
-	if err := json.NewDecoder(resp.Body).Decode(&data); err != nil {
-		// If we can't parse, allow the version
-		return nil
-	}
-
-	// Extract releases array
-	releases, ok := data["releases"].([]interface{})
-	if !ok {
-		// If structure is unexpected, allow the version
-		return nil
-	}
-
-	// Check if version exists in releases
-	var availableVersions []string
-	for _, release := range releases {
-		releaseMap, ok := release.(map[string]interface{})
-		if !ok {
-			continue
-		}
-		if ver, ok := releaseMap["version"].(string); ok {
-			availableVersions = append(availableVersions, ver)
-			if ver == version {
-				// Version found
-				return nil
-			}
-		}
-	}
-
-	// Version not found - provide helpful error with available versions
-	if len(availableVersions) > 10 {
-		availableVersions = availableVersions[:10]
-	}
-	return fmt.Errorf("kernel version %s not found in kernel.org releases\n\nAvailable versions (latest 10):\n  %s\n\nUse --verification-level disabled if building a very new kernel",
-		version,
-		strings.Join(availableVersions, "\n  "))
-}
-
 // checkBuildTools verifies that required build tools are installed
 func checkBuildTools(arch string) error {
 	// Check make
@@ -888,36 +870,30 @@ func verifyKernelSource(logger *buildLogger, verificationLevel, majorVersion, ve
 	}
 	defer os.Remove(checksumsFile)
 
-	// PGP verification (only for 'high' level)
+	var content []byte
+	var err error
 	if verificationLevel == "high" {
 		logger.Info("Verifying PGP signature on checksums file...")
-
-		// Import autosigner key
 		if err := importAutosignerKey(logger); err != nil {
-			logger.Warn("Could not import autosigner key, skipping PGP verification")
-		} else {
-			// Verify the signature
-			cmd := exec.Command("gpg", "--verify", checksumsFile)
-			output, err := cmd.CombinedOutput()
-			if err != nil || !strings.Contains(string(output), "Good signature") {
-				return fmt.Errorf("PGP signature verification failed\nThe checksums file may have been tampered with\n%s", string(output))
-			}
-			logger.Info("✓ PGP signature verification passed")
-			logger.Info("  Signed by: Kernel.org checksum autosigner <autosigner@kernel.org>")
+			return fmt.Errorf("cannot verify the checksums signature: %w\nUse --verification-level medium to check SHA-256 only", err)
 		}
-	} else if verificationLevel == "medium" {
+		content, err = signedContent(checksumsFile, autosignerKeyFingerprint)
+		if err != nil {
+			return err
+		}
+		logger.Info("✓ PGP signature verification passed")
+		logger.Info("  Signed by: Kernel.org checksum autosigner <autosigner@kernel.org>")
+	} else {
 		logger.Info("Skipping PGP verification (verification-level: medium)")
 		logger.Info("  Trusting HTTPS connection to kernel.org for checksums file")
+		content, err = os.ReadFile(checksumsFile)
+		if err != nil {
+			return fmt.Errorf("failed to read checksums file: %w", err)
+		}
 	}
 
 	// SHA256 checksum verification (for both 'high' and 'medium' levels)
 	logger.Info("Verifying kernel source checksum...")
-
-	// Read checksums file
-	content, err := os.ReadFile(checksumsFile)
-	if err != nil {
-		return fmt.Errorf("failed to read checksums file: %w", err)
-	}
 
 	// Extract the checksum for our specific kernel version
 	tarballName := fmt.Sprintf("linux-%s.tar.xz", version)
@@ -953,6 +929,20 @@ func verifyKernelSource(logger *buildLogger, verificationLevel, majorVersion, ve
 	return nil
 }
 
+// signedContent returns the signed text of a clear-signed file, provided the
+// signature is good and was made by the key with the given fingerprint.
+func signedContent(path, fingerprint string) ([]byte, error) {
+	var content, status bytes.Buffer
+	cmd := exec.Command("gpg", "--batch", "--status-fd", "2", "--decrypt", path)
+	cmd.Stdout = &content
+	cmd.Stderr = &status
+	err := cmd.Run()
+	if err != nil || !strings.Contains(status.String(), "[GNUPG:] VALIDSIG "+fingerprint) {
+		return nil, fmt.Errorf("PGP signature verification failed\nThe checksums file may have been tampered with\n%s", status.String())
+	}
+	return content.Bytes(), nil
+}
+
 // importAutosignerKey imports the kernel.org autosigner GPG key
 func importAutosignerKey(logger *buildLogger) error {
 	// Check if gpg is available
@@ -980,21 +970,9 @@ func importAutosignerKey(logger *buildLogger) error {
 
 	for _, keyserver := range keyservers {
 		logger.Info(fmt.Sprintf("  Trying keyserver: %s", keyserver))
-		cmd := exec.Command("gpg", "--keyserver", keyserver, "--recv-keys", autosignerKeyID)
+		cmd := exec.Command("gpg", "--keyserver", keyserver, "--recv-keys", autosignerKeyFingerprint)
 		if err := cmd.Run(); err == nil {
 			logger.Info("✓ Autosigner key imported successfully")
-
-			// Verify the fingerprint matches
-			cmd = exec.Command("gpg", "--fingerprint", autosignerKeyID)
-			output, err := cmd.CombinedOutput()
-			if err != nil {
-				return fmt.Errorf("failed to verify fingerprint: %w", err)
-			}
-
-			// Simple check: output should contain the fingerprint
-			if !strings.Contains(string(output), autosignerKeyFingerprint) {
-				return fmt.Errorf("fingerprint mismatch - possible key substitution attack")
-			}
 
 			return nil
 		}
@@ -1004,8 +982,8 @@ func importAutosignerKey(logger *buildLogger) error {
 }
 
 // applyKernelConfig applies the Firecracker kernel configuration
-func applyKernelConfig(logger *buildLogger, opts BuildOptions, kernelSrcDir string, ctx context.Context) error {
-	logger.Info(fmt.Sprintf("Applying Firecracker kernel configuration for %s...", opts.Arch))
+func applyKernelConfig(logger *buildLogger, opts BuildOptions, version, kernelSrcDir string, ctx context.Context) error {
+	logger.Info(fmt.Sprintf("Applying kernel configuration for %s...", opts.Arch))
 
 	// Check context
 	if ctx != nil {
@@ -1021,7 +999,8 @@ func applyKernelConfig(logger *buildLogger, opts BuildOptions, kernelSrcDir stri
 	if configFile == "" {
 		// Check if we're in repo mode (anvil.yaml exists)
 		repoConfigPath := filepath.Join(".", config.LocalConfigFile+config.DefaultConfigExt)
-		if _, err := os.Stat(repoConfigPath); err == nil {
+		_, repoErr := os.Stat(repoConfigPath)
+		if repoErr == nil {
 			// Repo mode: get kernel config from repo config
 			if opts.Arch == "x86_64" {
 				configFile = config.GetKernelsConfigX86_64()
@@ -1029,7 +1008,7 @@ func applyKernelConfig(logger *buildLogger, opts BuildOptions, kernelSrcDir stri
 				configFile = config.GetKernelsConfigAarch64()
 			}
 
-			if configFile == "" {
+			if configFile == "" && opts.Profile == "" {
 				return fmt.Errorf(
 					"kernel config not found in repo config for %s\n\n"+
 						"Add to anvil.yaml:\n"+
@@ -1040,8 +1019,7 @@ func applyKernelConfig(logger *buildLogger, opts BuildOptions, kernelSrcDir stri
 					opts.Arch,
 				)
 			}
-			logger.Info(fmt.Sprintf("Using kernel config from repo: %s", configFile))
-		} else {
+		} else if opts.Profile == "" {
 			// Not in repo mode: require --config flag
 			return fmt.Errorf(
 				"kernel config file required (not in repo mode)\n\n" +
@@ -1056,15 +1034,31 @@ func applyKernelConfig(logger *buildLogger, opts BuildOptions, kernelSrcDir stri
 		}
 	}
 
-	// Check if config file exists
-	if _, err := os.Stat(configFile); os.IsNotExist(err) {
-		return fmt.Errorf("configuration file not found: %s", configFile)
+	// Without a config file, a profile builds on the embedded base
+	base := baseConfig(opts.Arch)
+	if configFile != "" {
+		logger.Info(fmt.Sprintf("Using kernel config: %s", configFile))
+		data, err := os.ReadFile(configFile)
+		if err != nil {
+			return fmt.Errorf("failed to read configuration file: %w", err)
+		}
+		base = data
 	}
 
-	// Copy config file to kernel source
+	var required []string
+	if opts.Profile != "" {
+		var err error
+		required, err = profileOptions(opts.Profile, opts.Arch, version)
+		if err != nil {
+			return err
+		}
+		logger.Info(fmt.Sprintf("Applying the %s profile", opts.Profile))
+		base = mergeConfig(base, required)
+	}
+
 	destConfig := filepath.Join(kernelSrcDir, ".config")
-	if err := copyFile(configFile, destConfig); err != nil {
-		return fmt.Errorf("failed to copy kernel config: %w", err)
+	if err := os.WriteFile(destConfig, base, 0644); err != nil {
+		return fmt.Errorf("failed to write kernel config: %w", err)
 	}
 
 	// Update config for new kernel version
@@ -1072,7 +1066,7 @@ func applyKernelConfig(logger *buildLogger, opts BuildOptions, kernelSrcDir stri
 
 	var cmd *exec.Cmd
 	if opts.Arch == "aarch64" {
-		cmd = exec.Command("make", "olddefconfig", "ARCH=arm64")
+		cmd = exec.Command("make", "olddefconfig", "ARCH=arm64", "CROSS_COMPILE=aarch64-linux-gnu-")
 	} else {
 		cmd = exec.Command("make", "olddefconfig")
 	}
@@ -1084,6 +1078,14 @@ func applyKernelConfig(logger *buildLogger, opts BuildOptions, kernelSrcDir stri
 	// Run with proper process group handling for cancellation
 	if err := runCommandWithProcessGroup(ctx, cmd); err != nil {
 		return fmt.Errorf("failed to update kernel config: %w", err)
+	}
+
+	final, err := os.ReadFile(destConfig)
+	if err != nil {
+		return fmt.Errorf("failed to read kernel config: %w", err)
+	}
+	if missing := missingOptions(final, required); len(missing) > 0 {
+		return fmt.Errorf("%s profile: options dropped by olddefconfig: %s", opts.Profile, strings.Join(missing, ", "))
 	}
 
 	return nil

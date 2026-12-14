@@ -85,29 +85,21 @@ This ensures sources came from kernel.org and builds weren't tampered with.
 
 ## Building Locally
 
-Install [Task](https://taskfile.dev) and build dependencies:
+Install [mise](https://mise.jdx.dev), then:
 
 ```bash
-# Install Task
-sh -c "$(curl -fsSL https://taskfile.dev/install.sh)" -- -d -b ~/.local/bin
+mise run build && mise run install:local
+anvil doctor                 # check for missing host tools
 
-# Install build dependencies
-task dev:install-deps
+# Build a kernel (from the repository root)
+anvil kernel build --version <version>
 
-# Get latest kernel (download or build)
-task kernel:get
+# Boot-test it in Firecracker (requires /dev/kvm)
+anvil firecracker test
 
-# Build specific version
-task kernel:get KERNEL_VERSION=6.1
-
-# Test kernel in Firecracker VM (requires KVM)
-task firecracker:test-kernel
-
-# See all available tasks
-task --list
+# Usage guides for scripts and agents
+anvil skills list
 ```
-
-For detailed build instructions, security verification levels, and advanced usage, see the [full documentation](https://Work-Fort.github.io/Anvil).
 
 ## Documentation
 
@@ -124,8 +116,8 @@ For detailed build instructions, security verification levels, and advanced usag
 .github/workflows/     # GitHub Actions workflows
 configs/               # Firecracker kernel configurations
 keys/                  # PGP signing keys
-scripts/               # Build, signing, and testing scripts
-tasks/                 # Task runner configurations
+cmd/, pkg/             # CLI and library code
+.mise/tasks/           # Build, test and docs tasks
 ```
 
 ## Contributing
@@ -142,12 +134,7 @@ The Linux kernel itself is licensed under GPL-2.0.
 
 ### Third-Party Dependencies
 
-This project uses [libguestfs](https://libguestfs.org/), which is licensed under
-GNU LGPL 2.1. Anvil dynamically links to libguestfs at runtime for rootfs
-creation functionality. Users can replace the libguestfs library without recompiling
-anvil.
-
-All other Go dependencies use permissive licenses (MIT, Apache 2.0, BSD, MPL 2.0)
+All Go dependencies use permissive licenses (MIT, Apache 2.0, BSD, MPL 2.0)
 that are compatible with Apache 2.0.
 
 See [NOTICE.md](NOTICE.md) for full third-party notices and license information.

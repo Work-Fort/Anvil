@@ -4,13 +4,17 @@ package signing
 import (
 	"fmt"
 
+	"github.com/Work-Fort/Anvil/cmd/cmdutil"
+
 	"github.com/Work-Fort/Anvil/pkg/config"
 	"github.com/Work-Fort/Anvil/pkg/signing"
 	"github.com/spf13/cobra"
 )
 
 func newListCmd() *cobra.Command {
-	return &cobra.Command{
+	var outputJSON bool
+
+	cmd := &cobra.Command{
 		Use:   "list",
 		Short: "List all signing keys",
 		Long:  `List all PGP keys in the local keyring.`,
@@ -24,6 +28,13 @@ func newListCmd() *cobra.Command {
 			keys, err := signing.ListKeys()
 			if err != nil {
 				return fmt.Errorf("failed to list keys: %w", err)
+			}
+			if outputJSON {
+				items := make([]map[string]any, len(keys))
+				for i, k := range keys {
+					items[i] = keyJSON(k.KeyID, k.Fingerprint, k.Name, k.Email, k.Created, k.Expires)
+				}
+				return cmdutil.WriteJSON(cmd, map[string]any{"count": len(items), "keys": items})
 			}
 
 			fmt.Println()
@@ -55,4 +66,6 @@ func newListCmd() *cobra.Command {
 			return nil
 		},
 	}
+	cmdutil.JSONFlag(cmd, &outputJSON)
+	return cmd
 }

@@ -30,9 +30,6 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Install runtime dependencies
-        run: sudo apt-get update && sudo apt-get install -y libguestfs-dev
-
       - name: Restore cached anvil binary
         id: restore_anvil
         uses: actions/cache/restore@v4
@@ -90,7 +87,7 @@ jobs:
           KERNEL_VERSION: ${{ steps.get_version.outputs.version }}
         run: |
           set +e
-          ./build/anvil kernel version-check "$KERNEL_VERSION" --json > /tmp/version-check.json 2>&1
+          ./build/anvil kernel version-check "$KERNEL_VERSION" --json > /tmp/version-check.json
           EXIT_CODE=$?
           set -e
 
@@ -149,7 +146,7 @@ jobs:
         uses: jdx/mise-action@v2
 
       - name: Install build dependencies
-        run: sudo apt-get update && sudo apt-get install -y libguestfs-dev libelf-dev flex bison bc
+        run: sudo apt-get update && sudo apt-get install -y libelf-dev flex bison bc
 
       - name: Cache kernel source
         uses: actions/cache@v4
@@ -194,9 +191,6 @@ jobs:
 
       - name: Install mise
         uses: jdx/mise-action@v2
-
-      - name: Install libguestfs
-        run: sudo apt-get update && sudo apt-get install -y libguestfs-dev
 
       - name: Build CLI
         run: mise run build

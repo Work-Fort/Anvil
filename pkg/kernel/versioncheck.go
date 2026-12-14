@@ -32,13 +32,9 @@ type VersionCheckResult struct {
 // Returns (nil, error) only for hard failures (e.g., cannot reach kernel.org for
 // version resolution).
 func CheckVersion(version string) (*VersionCheckResult, error) {
-	// Resolve "latest" or empty to actual version
-	if version == "" || version == "latest" {
-		resolved, err := GetLatestKernelVersion()
-		if err != nil {
-			return nil, fmt.Errorf("failed to resolve latest kernel version: %w", err)
-		}
-		version = resolved
+	version, err := ResolveVersion(version)
+	if err != nil {
+		return nil, fmt.Errorf("failed to resolve kernel version: %w", err)
 	}
 
 	majorVersion := strings.Split(version, ".")[0]
@@ -51,17 +47,19 @@ func CheckVersion(version string) (*VersionCheckResult, error) {
 		SourceURL:    sourceURL,
 	}
 
-	// Step 1: Check if version exists in kernel.org releases
-	if err := ValidateVersion(version); err != nil {
-		result.Available = false
-		result.Buildable = false
-		result.Message = fmt.Sprintf("Version %s not found in kernel.org releases", version)
+	// Step 1: Check that the source tarball is published
+	client := &http.Client{Timeout: httpTimeout}
+	head, err := client.Head(sourceURL)
+	if err == nil {
+		head.Body.Close()
+	}
+	if err != nil || head.StatusCode != http.StatusOK {
+		result.Message = fmt.Sprintf("Version %s not found on cdn.kernel.org", version)
 		return result, nil
 	}
 	result.Available = true
 
 	// Step 2: Check if checksums file is accessible and contains this version
-	client := &http.Client{Timeout: httpTimeout}
 	resp, err := client.Get(checksumsURL)
 	if err != nil {
 		result.ChecksumsReady = false

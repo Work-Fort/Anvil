@@ -24,11 +24,10 @@ Every code change must follow this exact sequence. No exceptions, no shortcuts:
 2. **Run `mise ci`** — confirm all tests pass.
 3. **Commit the change** — uncommitted changes are invisible to future sessions and easy to lose.
 4. **Run `mise run build && mise run install:local`** — deploy the new binary.
-5. **Ask the user to restart the MCP server** — the MCP server runs the old binary until restarted.
-6. **Verify the new version** — run `get_context` and confirm the version matches the commit.
-7. **Only then continue testing.**
+5. **Verify the new version** — run `anvil version` and confirm it matches the commit.
+6. **Only then continue testing.**
 
-Never skip steps. Never combine steps. Never keep testing against a stale MCP server.
+Never skip steps. Never combine steps. Never keep testing against a stale binary.
 
 ## Debugging Rules
 

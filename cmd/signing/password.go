@@ -113,3 +113,12 @@ func ParsePasswordSource(s string) (PasswordSource, error) {
 		return PasswordSourceAuto, fmt.Errorf("invalid password source: %s (valid: auto, env, stdin, tui)", s)
 	}
 }
+
+// newKeyPassword gets the password for a new key from the environment, or
+// else from a confirmed prompt (a single line when stdin is piped).
+func newKeyPassword(prompt, confirm string) (string, error) {
+	if password, err := getPasswordFromEnv(); err == nil {
+		return password, nil
+	}
+	return ui.PasswordInputConfirm(prompt, confirm)
+}

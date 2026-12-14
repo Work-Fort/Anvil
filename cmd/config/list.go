@@ -4,11 +4,15 @@ package config
 import (
 	"fmt"
 
+	"github.com/Work-Fort/Anvil/cmd/cmdutil"
+
 	"github.com/Work-Fort/Anvil/pkg/config"
 	"github.com/spf13/cobra"
 )
 
 func newListCmd() *cobra.Command {
+	var outputJSON bool
+
 	cmd := &cobra.Command{
 		Use:     "list",
 		Aliases: []string{"ls"},
@@ -35,6 +39,13 @@ Output format: key = value (source)`,
 			if err != nil {
 				return err
 			}
+			if outputJSON {
+				items := make([]map[string]any, len(values))
+				for i, v := range values {
+					items[i] = map[string]any{"key": v.Key, "value": v.Value, "source": v.Source}
+				}
+				return cmdutil.WriteJSON(cmd, map[string]any{"count": len(items), "values": items})
+			}
 
 			if len(values) == 0 {
 				fmt.Println("No configuration set")
@@ -53,5 +64,6 @@ Output format: key = value (source)`,
 		},
 	}
 
+	cmdutil.JSONFlag(cmd, &outputJSON)
 	return cmd
 }

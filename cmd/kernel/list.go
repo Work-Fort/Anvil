@@ -11,19 +11,24 @@ import (
 )
 
 func newListCmd() *cobra.Command {
-	return &cobra.Command{
+	var outputJSON bool
+
+	cmd := &cobra.Command{
 		Use:   "list",
 		Short: "List installed kernels",
 		Long:  `List all locally installed kernel versions.`,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			// If terminal is interactive, show TUI selector
-			if cmdutil.IsInteractive() {
+			if !outputJSON && cmdutil.IsInteractive() {
 				return cmdutil.ShowVersionSelector("kernel")
 			}
 
 			kernels, arch, err := kernel.List(config.GlobalPaths)
 			if err != nil {
 				return err
+			}
+			if outputJSON {
+				return cmdutil.WriteJSON(cmd, map[string]any{"arch": arch, "count": len(kernels), "kernels": cmdutil.List(kernels)})
 			}
 
 			theme := config.CurrentTheme
@@ -62,4 +67,6 @@ func newListCmd() *cobra.Command {
 			return nil
 		},
 	}
+	cmdutil.JSONFlag(cmd, &outputJSON)
+	return cmd
 }

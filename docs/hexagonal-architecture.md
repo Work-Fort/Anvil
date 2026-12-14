@@ -1,5 +1,8 @@
 # Hexagonal Architecture for Anvil
 
+> **Note:** written before the MCP server was removed. Agents now use the CLI,
+> so read the MCP references below as historical.
+
 Design document examining how hexagonal (ports-and-adapters) architecture, as
 implemented in Nexus and Sharkfin, would apply to Anvil.
 
@@ -161,7 +164,7 @@ pkg/download/     HTTP client with progress (well-isolated adapter)
 pkg/github/       GitHub API client (well-isolated adapter)
 pkg/config/       Viper config + XDG paths + theme
 pkg/kconfig/      Kernel config parsing (mostly pure)
-pkg/rootfs/       Alpine rootfs creation via libguestfs
+pkg/rootfs/       Alpine rootfs creation via mke2fs
 pkg/util/         Compression, checksums
 pkg/init/         Repository initialization logic
 pkg/ui/           TUI components (Bubble Tea)
@@ -325,7 +328,7 @@ internal/infra/
 ├── localfs/          Implements ArtifactStore, ArchiveStore (XDG directories)
 ├── gpg/              Implements Signer (gopenpgp)
 ├── firecracker/      Implements FirecrackerManager (download + exec)
-└── mcp/              Driving adapter — MCP stdio server (current internal/mcp/)
+└── (MCP removed)     Agents drive the CLI; see `anvil skills`
 ```
 
 ### Driving Adapters
