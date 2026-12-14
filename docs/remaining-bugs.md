@@ -131,3 +131,9 @@ The import searched `gpg --fingerprint` output, which spaces the digits, for the
 **Status:** Fixed
 
 `build-kernel.yml` captured `version-check --json` with `2>&1`, so the CLI's `Error:` line followed the JSON, `jq` could not parse it, and the run took the infrastructure-error branch. Only stdout is captured now. The same line is in the upstream workflow from before the refactor.
+
+## Bug #33: CLI release notes link issue numbers that do not exist on GitHub
+
+**Status:** Open
+
+Commit messages reference Combine issue numbers (`closes #16`, `#21-23`). The release-notes generator turns them into GitHub issue links, so the `cli-v0.1.0` notes contain dead links. No GitHub issues were closed, because none exist under those numbers. Commits bound for upstream should not reference Combine issue numbers.
