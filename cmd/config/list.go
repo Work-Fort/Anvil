@@ -12,6 +12,7 @@ import (
 
 func newListCmd() *cobra.Command {
 	var outputJSON bool
+	var showSecrets bool
 
 	cmd := &cobra.Command{
 		Use:     "list",
@@ -30,7 +31,7 @@ Output format: key = value (source)`,
   # build-jobs = 8 (from ./anvil.yaml)
   # config-save = false (default)
   # default-arch = x86_64 (from ~/.config/anvil/config.yaml)
-  # github-token = ghp_xxxxx (from ~/.config/anvil/config.yaml)
+  # github-token = <redacted> (from ~/.config/anvil/config.yaml)
   # log-level = debug (default)
   # use-tui = false (from ENV: ANVIL_USE_TUI)`,
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -38,6 +39,11 @@ Output format: key = value (source)`,
 			values, err := config.ListConfigValues()
 			if err != nil {
 				return err
+			}
+			if !showSecrets {
+				for i := range values {
+					values[i] = values[i].Redacted()
+				}
 			}
 			if outputJSON {
 				items := make([]map[string]any, len(values))
@@ -65,5 +71,6 @@ Output format: key = value (source)`,
 	}
 
 	cmdutil.JSONFlag(cmd, &outputJSON)
+	cmd.Flags().BoolVar(&showSecrets, "show-secrets", false, "Show secret values (such as github-token) instead of redacting them")
 	return cmd
 }
