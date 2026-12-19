@@ -591,6 +591,31 @@ func CheckExpiry() error {
 	return nil
 }
 
+// RemoveKeyByID removes the local signing key after checking that keyID
+// names it. keyID may be the key ID or the full fingerprint (hex, any case,
+// optional "0x" prefix).
+func RemoveKeyByID(keyID string) error {
+	if keyID == "" {
+		return fmt.Errorf("a key ID is required")
+	}
+
+	keys, err := ListKeys()
+	if err != nil {
+		return err
+	}
+	if len(keys) == 0 {
+		return fmt.Errorf("no signing key found")
+	}
+
+	want := strings.ToUpper(strings.TrimPrefix(strings.TrimPrefix(keyID, "0x"), "0X"))
+	current := keys[0]
+	if want != strings.ToUpper(current.KeyID) && want != strings.ToUpper(current.Fingerprint) {
+		return fmt.Errorf("key %s does not match the current signing key %s", keyID, current.KeyID)
+	}
+
+	return RemoveKey()
+}
+
 // RemoveKey removes the local signing key
 func RemoveKey() error {
 	// Remove exported keys
