@@ -137,3 +137,15 @@ The import searched `gpg --fingerprint` output, which spaces the digits, for the
 **Status:** Open
 
 Commit messages reference Combine issue numbers (`closes #16`, `#21-23`). The release-notes generator turns them into GitHub issue links, so the `cli-v0.1.0` notes contain dead links. No GitHub issues were closed, because none exist under those numbers. Commits bound for upstream should not reference Combine issue numbers.
+
+## Bug #34: `config get|list` report user-config values as `(default)`
+
+**Status:** Open
+
+A value set with `anvil config set --global log-level debug` is written to `~/.config/anvil/config.yaml`, but `anvil config get log-level` prints `log-level = debug (default)` rather than naming the user config file. The same happens for `github-token`. Found while testing Bug #22.
+
+## Bug #35: `--json` output escapes `<` and `>`
+
+**Status:** Open
+
+`cmdutil.WriteJSON` uses Go's default HTML escaping, so the redacted value prints as `"\u003credacted\u003e"`. It is valid JSON, but hard to read and grep. Turning escaping off (`SetEscapeHTML(false)`) would fix it.
