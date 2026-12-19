@@ -191,7 +191,7 @@ anvil firecracker create-rootfs [flags]
 | `--alpine-version` | `3.23` | Alpine Linux version (major.minor) |
 | `--alpine-patch` | `3` | Alpine Linux patch version |
 | `--binary-path` | current binary | Path to binary to inject |
-| `--binary-dest` | `/usr/bin/anvil` | Destination path in rootfs |
+| `--binary-dest` | `/usr/bin/vsock-server` | Destination path in rootfs |
 | `--inject-binary` | `false` | Inject binary into rootfs |
 | `-f, --force` | `false` | Overwrite existing file |
 | `-o, --output` | `~/.local/share/anvil/alpine-rootfs.ext4` | Output file path |

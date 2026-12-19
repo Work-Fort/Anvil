@@ -27,6 +27,24 @@ type ConfigValue struct {
 	Source string
 }
 
+// RedactedValue is shown in place of a secret configuration value.
+const RedactedValue = "<redacted>"
+
+// IsSecretKey reports whether key holds a secret that must not be displayed.
+func IsSecretKey(key string) bool {
+	def, ok := ConfigRegistry[key]
+	return ok && def.Secret
+}
+
+// Redacted returns a copy of cv with the value replaced by RedactedValue if
+// the key is secret and set.
+func (cv ConfigValue) Redacted() ConfigValue {
+	if IsSecretKey(cv.Key) && cv.Value != nil && cv.Value != "" {
+		cv.Value = RedactedValue
+	}
+	return cv
+}
+
 // getConfigPath returns the config file path based on scope
 func getConfigPath(scope ConfigScope) string {
 	if scope == ScopeUser {

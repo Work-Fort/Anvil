@@ -22,6 +22,7 @@ type ConfigKeyDefinition struct {
 	Type        string      // "string", "bool", "enum", "int"
 	Default     interface{} // Default value
 	Description string      // Help text
+	Secret      bool        // If true, the value is redacted when displayed
 
 	// Global constraints (apply unless overridden by scope-specific constraints)
 	EnumValues []string // Valid values for enum type (if Type="enum")
@@ -60,6 +61,7 @@ var ConfigRegistry = map[string]ConfigKeyDefinition{
 		Type:        "string",
 		Default:     "",
 		Description: "GitHub personal access token for API access",
+		Secret:      true,
 		RepoConstraints: &ScopeConstraints{
 			Forbidden: true,
 		},

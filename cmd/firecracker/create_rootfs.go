@@ -77,7 +77,7 @@ This is useful for running Firecracker VMs with the anvil agent.`,
 	cmd.Flags().StringVar(&createRootfsAlpinePatch, "alpine-patch", "3", "Alpine Linux patch version")
 	cmd.Flags().BoolVar(&createRootfsInjectBinary, "inject-binary", false, "Inject binary into rootfs")
 	cmd.Flags().StringVar(&createRootfsBinaryPath, "binary-path", "", "Path to binary to inject (default: current executable)")
-	cmd.Flags().StringVar(&createRootfsBinaryDest, "binary-dest", "/usr/bin/anvil", "Destination path in rootfs")
+	cmd.Flags().StringVar(&createRootfsBinaryDest, "binary-dest", "/usr/bin/vsock-server", "Destination path in rootfs")
 
 	return cmd
 }

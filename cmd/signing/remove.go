@@ -13,8 +13,10 @@ func newRemoveCmd() *cobra.Command {
 	return &cobra.Command{
 		Use:   "remove [key-id]",
 		Short: "Remove a signing key",
-		Long:  `Remove a PGP key from the local keyring.`,
-		Args:  cobra.ExactArgs(1),
+		Long: `Remove the local PGP signing key.
+
+The key ID (or full fingerprint) must match the current signing key.`,
+		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			keyID := args[0]
 
@@ -29,7 +31,7 @@ func newRemoveCmd() *cobra.Command {
 			fmt.Printf("  %s %s\n", labelStyle.Render("Key ID:"), valueStyle.Render(keyID))
 			fmt.Println()
 
-			if err := signing.RemoveKey(); err != nil {
+			if err := signing.RemoveKeyByID(keyID); err != nil {
 				return fmt.Errorf("failed to remove key: %w", err)
 			}
 

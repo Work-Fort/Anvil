@@ -12,6 +12,7 @@ import (
 
 func newGetCmd() *cobra.Command {
 	var outputJSON bool
+	var showSecrets bool
 
 	cmd := &cobra.Command{
 		Use:   "get [key]",
@@ -33,7 +34,7 @@ The source indicates where the value comes from in precedence order:
   # Output shows value and source:
   # use-tui = true (from ENV: ANVIL_USE_TUI)
   # log-level = debug (from ./anvil.yaml)
-  # github-token = ghp_xxxxx (from ~/.config/anvil/config.yaml)
+  # github-token = <redacted> (from ~/.config/anvil/config.yaml)
   # default-arch = x86_64 (default)`,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			key := args[0]
@@ -42,6 +43,10 @@ The source indicates where the value comes from in precedence order:
 			configValue, err := config.GetConfigValue(key)
 			if err != nil {
 				return err
+			}
+			if !showSecrets {
+				redacted := configValue.Redacted()
+				configValue = &redacted
 			}
 			if outputJSON {
 				return cmdutil.WriteJSON(cmd, map[string]any{"key": configValue.Key, "value": configValue.Value, "source": configValue.Source})
@@ -55,5 +60,6 @@ The source indicates where the value comes from in precedence order:
 	}
 
 	cmdutil.JSONFlag(cmd, &outputJSON)
+	cmd.Flags().BoolVar(&showSecrets, "show-secrets", false, "Show secret values (such as github-token) instead of redacting them")
 	return cmd
 }

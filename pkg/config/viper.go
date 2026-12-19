@@ -268,6 +268,8 @@ func validateConfigFile(configDir string, scope ConfigScope) error {
 					"  - %s\n\n"+
 					"Example minimal config:\n"+
 					"kernels:\n"+
+					"  archive:\n"+
+					"    location: archive\n"+
 					"  config:\n"+
 					"    x86_64: configs/kernel-x86_64.config\n"+
 					"    aarch64: configs/kernel-aarch64.config",
