@@ -54,25 +54,25 @@ Both document `task ...` commands and `tasks/` namespaces. The repo uses `mise` 
 
 ## Bug #20: `create-rootfs --inject-binary` installs vsock-server as `/usr/bin/anvil`
 
-**Status:** Open
+**Status:** Fixed: `--binary-dest` defaults to `/usr/bin/vsock-server`
 
 The CLI's `--binary-dest` default is `/usr/bin/anvil`, but the binary injected by default is the embedded `vsock-server`, and `rootfs.Create` defaults to `/usr/bin/vsock-server`. CLI-made images therefore differ from the ones `firecracker test` and MCP create.
 
 ## Bug #21: `signing remove <key-id>` ignores the key ID
 
-**Status:** Open (found by code reading)
+**Status:** Fixed: the ID (or fingerprint) must match the current key, otherwise nothing is removed
 
 `cmd/signing/remove.go` requires a key ID, prints it, then calls `signing.RemoveKey()` with no argument, which removes the current key whatever ID was given.
 
 ## Bug #22: `config get|list` print `github-token` in clear text
 
-**Status:** Open
+**Status:** Fixed: secret keys are shown as `<redacted>` unless `--show-secrets` is passed
 
 Scripts and agents that dump the configuration (plain or `--json`) expose the token in their logs. The removed MCP tools did the same.
 
 ## Bug #23: repo config error example omits a required key
 
-**Status:** Open
+**Status:** Fixed
 
 The "Example minimal config" printed for missing repo keys (`pkg/config/viper.go`) lists only `kernels.config.*`, but `kernels.archive.location` is also required.
 
