@@ -45,7 +45,7 @@ type CreateOptions struct {
 	ForceOverwrite bool              // Overwrite existing file
 	InjectBinary   bool              // Whether to inject binary into rootfs
 	BinaryPath     string            // Path to binary to inject (default: current executable)
-	BinaryDestPath string            // Destination path in rootfs (default: /usr/bin/anvil)
+	BinaryDestPath string            // Destination path in rootfs (default: /usr/bin/vsock-server)
 }
 
 // CreateStats contains statistics about a completed rootfs creation
