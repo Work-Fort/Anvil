@@ -146,7 +146,7 @@ A value set with `anvil config set --global log-level debug` is written to `~/.c
 
 ## Bug #35: `--json` output escapes `<` and `>`
 
-**Status:** Open
+**Status:** Fixed: HTML escaping is off in `WriteJSON`, and `doctor` uses it too
 
 `cmdutil.WriteJSON` uses Go's default HTML escaping, so the redacted value prints as `"\u003credacted\u003e"`. It is valid JSON, but hard to read and grep. Turning escaping off (`SetEscapeHTML(false)`) would fix it.
 
