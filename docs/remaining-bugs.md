@@ -140,7 +140,7 @@ Commit messages reference Combine issue numbers (`closes #16`, `#21-23`). The re
 
 ## Bug #34: `config get|list` report user-config values as `(default)`
 
-**Status:** Open
+**Status:** Fixed: the source is looked up per key in each config file
 
 A value set with `anvil config set --global log-level debug` is written to `~/.config/anvil/config.yaml`, but `anvil config get log-level` prints `log-level = debug (default)` rather than naming the user config file. The same happens for `github-token`. Found while testing Bug #22.
 
@@ -149,3 +149,9 @@ A value set with `anvil config set --global log-level debug` is written to `~/.c
 **Status:** Open
 
 `cmdutil.WriteJSON` uses Go's default HTML escaping, so the redacted value prints as `"\u003credacted\u003e"`. It is valid JSON, but hard to read and grep. Turning escaping off (`SetEscapeHTML(false)`) would fix it.
+
+## Bug #36: environment variables for nested config keys are ignored
+
+**Status:** Open
+
+With `ANVIL_SIGNING_KEY_NAME=FromEnv`, `anvil config list` prints `signing.key.name = ACME Kernels (from ENV: ANVIL_SIGNING_KEY_NAME)`: the source names the variable, but the value is still the default. `InitViper` replaces only `-` with `_` in variable names, so viper looks for `ANVIL_SIGNING.KEY.NAME`. Top-level keys such as `ANVIL_USE_TUI` work. Found while fixing Bug #34.
