@@ -36,3 +36,5 @@ need `gcc`. Rootfs tests need `mke2fs` (and `fakeroot` when not root).
 - Secrets come from the environment or stdin, never from arguments.
 - When you add or change a command, update the matching skill and
   `docs/usage.md`.
+- Do not write Combine issue or bug numbers as `#N` in commit messages. The
+  release notes turn them into links to GitHub issues that do not exist.

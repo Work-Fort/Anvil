@@ -134,7 +134,7 @@ The import searched `gpg --fingerprint` output, which spaces the digits, for the
 
 ## Bug #33: CLI release notes link issue numbers that do not exist on GitHub
 
-**Status:** Open
+**Status:** Fixed by convention: AGENTS.md forbids these references. Notes already published are unchanged
 
 Commit messages reference Combine issue numbers (`closes #16`, `#21-23`). The release-notes generator turns them into GitHub issue links, so the `cli-v0.1.0` notes contain dead links. No GitHub issues were closed, because none exist under those numbers. Commits bound for upstream should not reference Combine issue numbers.
 
