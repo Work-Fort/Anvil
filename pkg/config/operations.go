@@ -118,7 +118,7 @@ func GetConfigValue(key string) (*ConfigValue, error) {
 	value := viper.Get(key)
 
 	// Determine source
-	source := getConfigSource(key)
+	source := loadConfigSources().source(key)
 
 	return &ConfigValue{
 		Key:    key,
@@ -196,9 +196,10 @@ func ListConfigValues() ([]ConfigValue, error) {
 
 	// Build result slice
 	values := make([]ConfigValue, 0, len(keys))
+	sources := loadConfigSources()
 	for _, key := range keys {
 		value := viper.Get(key)
-		source := getConfigSource(key)
+		source := sources.source(key)
 		values = append(values, ConfigValue{
 			Key:    key,
 			Value:  value,
@@ -240,28 +241,37 @@ func keyToEnvVar(key string) string {
 	return envKey
 }
 
-// getConfigSource determines where a config value comes from
-func getConfigSource(key string) string {
-	// Check if from environment variable
+// configSources holds the config files separately, because the merged global
+// viper instance does not record which file a value came from.
+type configSources struct {
+	repo, user *viper.Viper
+}
+
+// loadConfigSources reads the repo and user config files. A file that is
+// missing or unreadable counts as empty.
+func loadConfigSources() configSources {
+	read := func(scope ConfigScope) *viper.Viper {
+		v := viper.New()
+		v.SetConfigType(ConfigType)
+		v.SetConfigFile(getConfigPath(scope))
+		_ = v.ReadInConfig()
+		return v
+	}
+	return configSources{repo: read(ScopeRepo), user: read(ScopeUser)}
+}
+
+// source determines where the value of key comes from, in precedence order.
+func (s configSources) source(key string) string {
 	envKey := keyToEnvVar(key)
 	if os.Getenv(envKey) != "" {
 		return fmt.Sprintf("from ENV: %s", envKey)
 	}
-
-	// Check if from config file
-	configFile := viper.ConfigFileUsed()
-	if configFile != "" {
-		// Determine if local or user config
-		if strings.Contains(configFile, LocalConfigFile) {
-			return fmt.Sprintf("from ./%s%s", LocalConfigFile, DefaultConfigExt)
-		}
-		if strings.Contains(configFile, GlobalPaths.ConfigDir) {
-			return fmt.Sprintf("from ~/.config/anvil/%s%s", ConfigFileName, DefaultConfigExt)
-		}
-		return fmt.Sprintf("from %s", configFile)
+	if s.repo.IsSet(key) {
+		return fmt.Sprintf("from ./%s%s", LocalConfigFile, DefaultConfigExt)
 	}
-
-	// Must be a default value
+	if s.user.IsSet(key) {
+		return fmt.Sprintf("from ~/.config/anvil/%s%s", ConfigFileName, DefaultConfigExt)
+	}
 	return "default"
 }
 

@@ -841,10 +841,11 @@ func checkBuildTools(arch string) error {
 		return fmt.Errorf("gcc not found. Please install build-essential")
 	}
 
-	// Check cross-compiler for ARM64
-	if arch == "aarch64" {
-		if _, err := exec.LookPath("aarch64-linux-gnu-gcc"); err != nil {
-			return fmt.Errorf("aarch64-linux-gnu-gcc not found. Install with: sudo apt-get install gcc-aarch64-linux-gnu")
+	// Check the cross-compiler when the target is not the host architecture
+	if cc := crossCompiler(arch, HostArch()); cc != "" {
+		if _, err := exec.LookPath(cc); err != nil {
+			pkg := "gcc-" + strings.ReplaceAll(arch, "_", "-") + "-linux-gnu"
+			return fmt.Errorf("%s not found. Install with: sudo apt-get install %s", cc, pkg)
 		}
 	}
 
@@ -1064,12 +1065,7 @@ func applyKernelConfig(logger *buildLogger, opts BuildOptions, version, kernelSr
 	// Update config for new kernel version
 	logger.Info("Running make olddefconfig to update config...")
 
-	var cmd *exec.Cmd
-	if opts.Arch == "aarch64" {
-		cmd = exec.Command("make", "olddefconfig", "ARCH=arm64", "CROSS_COMPILE=aarch64-linux-gnu-")
-	} else {
-		cmd = exec.Command("make", "olddefconfig")
-	}
+	cmd := exec.Command("make", append([]string{"olddefconfig"}, makeArchArgs(opts.Arch, HostArch())...)...)
 	cmd.Dir = kernelSrcDir
 	// Route output through logger's writer (pipes to TUI properly)
 	cmd.Stdout = logger.writer
@@ -1136,9 +1132,11 @@ func buildKernelImage(logger *buildLogger, opts BuildOptions, kernelSrcDir, kern
 		}
 	}
 
+	archArgs := makeArchArgs(opts.Arch, HostArch())
+
 	// ARM64 kernels >= 6.11 need make prepare to generate syscall headers (unistd_64.h)
 	if opts.Arch == "aarch64" {
-		prepCmd := exec.Command("make", "prepare", "ARCH=arm64", "CROSS_COMPILE=aarch64-linux-gnu-")
+		prepCmd := exec.Command("make", append([]string{"prepare"}, archArgs...)...)
 		prepCmd.Dir = kernelSrcDir
 		prepCmd.Stdout = logger.writer
 		prepCmd.Stderr = logger.writer
@@ -1150,14 +1148,11 @@ func buildKernelImage(logger *buildLogger, opts BuildOptions, kernelSrcDir, kern
 		}
 	}
 
-	var cmd *exec.Cmd
-	numCPU := runtime.NumCPU()
-
-	if opts.Arch == "x86_64" {
-		cmd = exec.Command("make", fmt.Sprintf("-j%d", numCPU), "vmlinux")
-	} else {
-		cmd = exec.Command("make", fmt.Sprintf("-j%d", numCPU), "Image", "ARCH=arm64", "CROSS_COMPILE=aarch64-linux-gnu-")
+	target := "vmlinux"
+	if opts.Arch == "aarch64" {
+		target = "Image"
 	}
+	cmd := exec.Command("make", append([]string{fmt.Sprintf("-j%d", runtime.NumCPU()), target}, archArgs...)...)
 	cmd.Dir = kernelSrcDir
 	// Route output through logger's writer (pipes to TUI properly)
 	cmd.Stdout = logger.writer

@@ -42,7 +42,7 @@ First seen in the scheduled "Check Signing Key Expiration" run 40198016923 (2026
 
 ## Bug #18: x86_64 kernel builds do not cross-compile from aarch64 hosts
 
-**Status:** Open (found by code reading, not reproduced)
+**Status:** Fixed: `ARCH` and `CROSS_COMPILE` follow the host and target (unit tested; not yet run on an aarch64 host)
 
 `pkg/kernel/build.go` passes `ARCH`/`CROSS_COMPILE` only for aarch64 targets. An x86_64 target on an aarch64 host runs plain `make`, which builds for the host architecture. The aarch64 path also hardcodes `CROSS_COMPILE=aarch64-linux-gnu-`, even on native aarch64 hosts that may not have that prefixed toolchain.
 
@@ -134,18 +134,24 @@ The import searched `gpg --fingerprint` output, which spaces the digits, for the
 
 ## Bug #33: CLI release notes link issue numbers that do not exist on GitHub
 
-**Status:** Open
+**Status:** Fixed by convention: AGENTS.md forbids these references. Notes already published are unchanged
 
 Commit messages reference Combine issue numbers (`closes #16`, `#21-23`). The release-notes generator turns them into GitHub issue links, so the `cli-v0.1.0` notes contain dead links. No GitHub issues were closed, because none exist under those numbers. Commits bound for upstream should not reference Combine issue numbers.
 
 ## Bug #34: `config get|list` report user-config values as `(default)`
 
-**Status:** Open
+**Status:** Fixed: the source is looked up per key in each config file
 
 A value set with `anvil config set --global log-level debug` is written to `~/.config/anvil/config.yaml`, but `anvil config get log-level` prints `log-level = debug (default)` rather than naming the user config file. The same happens for `github-token`. Found while testing Bug #22.
 
 ## Bug #35: `--json` output escapes `<` and `>`
 
-**Status:** Open
+**Status:** Fixed: HTML escaping is off in `WriteJSON`, and `doctor` uses it too
 
 `cmdutil.WriteJSON` uses Go's default HTML escaping, so the redacted value prints as `"\u003credacted\u003e"`. It is valid JSON, but hard to read and grep. Turning escaping off (`SetEscapeHTML(false)`) would fix it.
+
+## Bug #36: environment variables for nested config keys are ignored
+
+**Status:** Fixed: `.` is replaced with `_` too
+
+With `ANVIL_SIGNING_KEY_NAME=FromEnv`, `anvil config list` prints `signing.key.name = ACME Kernels (from ENV: ANVIL_SIGNING_KEY_NAME)`: the source names the variable, but the value is still the default. `InitViper` replaces only `-` with `_` in variable names, so viper looks for `ANVIL_SIGNING.KEY.NAME`. Top-level keys such as `ANVIL_USE_TUI` work. Found while fixing Bug #34.

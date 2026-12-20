@@ -2,10 +2,10 @@
 package doctor
 
 import (
-	"encoding/json"
 	"fmt"
 	"strings"
 
+	"github.com/Work-Fort/Anvil/cmd/cmdutil"
 	"github.com/Work-Fort/Anvil/pkg/kernel"
 	"github.com/Work-Fort/Anvil/pkg/rootfs"
 	"github.com/spf13/cobra"
@@ -57,9 +57,7 @@ Exits non-zero if anything is missing.`,
 
 			out := cmd.OutOrStdout()
 			if outputJSON {
-				enc := json.NewEncoder(out)
-				enc.SetIndent("", "  ")
-				if err := enc.Encode(r); err != nil {
+				if err := cmdutil.WriteJSON(cmd, r); err != nil {
 					return err
 				}
 			} else {
