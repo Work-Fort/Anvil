@@ -152,6 +152,6 @@ A value set with `anvil config set --global log-level debug` is written to `~/.c
 
 ## Bug #36: environment variables for nested config keys are ignored
 
-**Status:** Open
+**Status:** Fixed: `.` is replaced with `_` too
 
 With `ANVIL_SIGNING_KEY_NAME=FromEnv`, `anvil config list` prints `signing.key.name = ACME Kernels (from ENV: ANVIL_SIGNING_KEY_NAME)`: the source names the variable, but the value is still the default. `InitViper` replaces only `-` with `_` in variable names, so viper looks for `ANVIL_SIGNING.KEY.NAME`. Top-level keys such as `ANVIL_USE_TUI` work. Found while fixing Bug #34.

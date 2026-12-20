@@ -116,3 +116,18 @@ func TestConfigSource(t *testing.T) {
 		})
 	}
 }
+
+func TestNestedKeyFromEnv(t *testing.T) {
+	loadTestConfig(t, "", testRepoConfig)
+	t.Setenv("ANVIL_SIGNING_KEY_NAME", "FromEnv")
+	cv, err := GetConfigValue("signing.key.name")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cv.Value != "FromEnv" || cv.Source != "from ENV: ANVIL_SIGNING_KEY_NAME" {
+		t.Errorf("got %v (%s), want FromEnv from ANVIL_SIGNING_KEY_NAME", cv.Value, cv.Source)
+	}
+	if got := GetSigningKeyName(); got != "FromEnv" {
+		t.Errorf("GetSigningKeyName() = %q, want FromEnv", got)
+	}
+}
