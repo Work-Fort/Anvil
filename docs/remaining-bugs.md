@@ -42,7 +42,7 @@ First seen in the scheduled "Check Signing Key Expiration" run 40198016923 (2026
 
 ## Bug #18: x86_64 kernel builds do not cross-compile from aarch64 hosts
 
-**Status:** Open (found by code reading, not reproduced)
+**Status:** Fixed: `ARCH` and `CROSS_COMPILE` follow the host and target (unit tested; not yet run on an aarch64 host)
 
 `pkg/kernel/build.go` passes `ARCH`/`CROSS_COMPILE` only for aarch64 targets. An x86_64 target on an aarch64 host runs plain `make`, which builds for the host architecture. The aarch64 path also hardcodes `CROSS_COMPILE=aarch64-linux-gnu-`, even on native aarch64 hosts that may not have that prefixed toolchain.
 
