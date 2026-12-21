@@ -124,7 +124,8 @@ cmd/, pkg/             # CLI and library code
 
 Contributions are welcome! Please feel free to submit issues or pull requests.
 
-See the [full documentation](https://Work-Fort.github.io/Anvil) for development guidelines.
+See [CONTRIBUTING.md](CONTRIBUTING.md) for the layout, build and test tasks and
+conventions, and the [full documentation](https://Work-Fort.github.io/Anvil) for more.
 
 ## License
 

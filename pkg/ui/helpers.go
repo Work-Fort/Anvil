@@ -22,7 +22,7 @@ type LayoutDimensions struct {
 }
 
 // CalculateSplitPaneDimensions calculates dimensions for a 50/50 split-pane layout
-// following the width calculation pattern from cli/AGENTS.md
+// following the shared width calculation pattern
 //
 // CRITICAL: Lipgloss width behavior (as of v1.1.1):
 // - Style.Width(w) sets content width INCLUDING padding (padding is inside)
@@ -50,7 +50,7 @@ func CalculateSplitPaneDimensions(terminalWidth, terminalHeight int) LayoutDimen
 }
 
 // CalculateContentHeight calculates available content height with graceful degradation
-// Uses named constants pattern from cli/AGENTS.md to avoid magic numbers
+// Uses named constants to avoid magic numbers
 func CalculateContentHeight(terminalHeight int, required, optional map[string]int, minContentHeight int) LayoutDimensions {
 	requiredOverhead := 0
 	for _, lines := range required {
