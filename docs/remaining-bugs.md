@@ -32,6 +32,8 @@ First seen in the scheduled "Check Signing Key Expiration" run 40198016923 (2026
 
 **Status:** Fixed on the libguestfs-removal branch: the Alpine architecture follows the host and the host glibc loader is no longer copied. Not yet verified on aarch64 hardware.
 
+**Verification:** The manual `aarch64 Host Check` workflow (`.github/workflows/aarch64-check.yml`, job `rootfs`) creates a rootfs on an aarch64 runner and checks that `/bin/busybox` and `/usr/bin/vsock-server` are aarch64 ELF. Run URL to be added after merge.
+
 `pkg/rootfs/rootfs.go` hardcodes the x86_64 Alpine minirootfs URL and uploads the host's `/lib64/ld-linux-x86-64.so.2`. On an aarch64 host the embedded `vsock-server` is arm64 while the userland is x86_64, so the image cannot work. A failed loader upload is only a warning.
 
 ## Bug #17: Alpine tarball is unverified and uses a fixed temp path
@@ -43,6 +45,8 @@ First seen in the scheduled "Check Signing Key Expiration" run 40198016923 (2026
 ## Bug #18: x86_64 kernel builds do not cross-compile from aarch64 hosts
 
 **Status:** Fixed: `ARCH` and `CROSS_COMPILE` follow the host and target (unit tested; not yet run on an aarch64 host)
+
+**Verification:** The manual `aarch64 Host Check` workflow (`.github/workflows/aarch64-check.yml`, job `cross-kernel`) builds an x86_64 kernel on an aarch64 runner and checks that `vmlinux` is an x86-64 ELF. Run URL to be added after merge.
 
 `pkg/kernel/build.go` passes `ARCH`/`CROSS_COMPILE` only for aarch64 targets. An x86_64 target on an aarch64 host runs plain `make`, which builds for the host architecture. The aarch64 path also hardcodes `CROSS_COMPILE=aarch64-linux-gnu-`, even on native aarch64 hosts that may not have that prefixed toolchain.
 
