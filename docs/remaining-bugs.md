@@ -34,7 +34,7 @@ First seen in the scheduled "Check Signing Key Expiration" run 40198016923 (2026
 
 ## Bug #17: Alpine tarball is unverified and uses a fixed temp path
 
-**Status:** Fixed on the libguestfs-removal branch: private temp directory and SHA-256 check. The checksum comes from the same mirror, so it detects corruption but not a compromised mirror.
+**Status:** Fixed: private temp directory, SHA-256 check and OpenPGP signature check. The tarball must carry a detached signature (`.asc`) made by the Alpine release key (Natanael Copa, fingerprint `0482 D840 22F5 2DF1 C4E7 CD43 293A CD09 07D9 495A`), which is embedded in the binary. A compromised mirror is now detected: it cannot produce a valid signature, and a missing, bad or wrongly-keyed signature fails `create-rootfs`.
 
 `rootfs.Create` downloads to `$TMPDIR/alpine-minirootfs.tar.gz` with no checksum or signature check. The predictable path lets concurrent runs overwrite each other, and `os.Create` follows a pre-planted symlink.
 
