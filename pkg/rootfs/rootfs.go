@@ -2,8 +2,10 @@
 package rootfs
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha256"
+	_ "embed"
 	"encoding/hex"
 	"errors"
 	"fmt"
@@ -16,6 +18,9 @@ import (
 	"strings"
 	"syscall"
 	"time"
+
+	"github.com/ProtonMail/gopenpgp/v3/constants"
+	"github.com/ProtonMail/gopenpgp/v3/crypto"
 
 	"github.com/Work-Fort/Anvil/pkg/firecracker/embedded"
 )
@@ -125,6 +130,24 @@ const inittabContent = `::sysinit:/init
 
 // alpineBaseURL is the Alpine mirror root. Tests point it at a local server.
 var alpineBaseURL = "https://dl-cdn.alpinelinux.org/alpine"
+
+// alpineSigningKey is the Alpine release signing key (Natanael Copa
+// <ncopa@alpinelinux.org>), pinned so that a compromised mirror cannot serve
+// a tarball, checksum and signature of its own making.
+//
+// Source: https://alpinelinux.org/keys/ncopa.asc, linked from
+// https://alpinelinux.org/downloads/, which lists the fingerprint
+// 0482 D840 22F5 2DF1 C4E7 CD43 293A CD09 07D9 495A. The file was fetched on
+// 2026-12-21 and its fingerprint checked against that page. The key has no
+// expiry date. TestAlpineSigningKeyFingerprint guards the pin.
+//
+// Tests replace it with a test key.
+//
+//go:embed alpine-ncopa.asc
+var alpineSigningKey string
+
+// alpineSigningKeyFingerprint is the fingerprint of alpineSigningKey.
+const alpineSigningKeyFingerprint = "0482d84022f52df1c4e7cd43293acd0907d9495a"
 
 // buildScript unpacks the minirootfs, adds Anvil's files and writes the ext4
 // image. It runs as a single process tree so that, for non-root users, one
@@ -438,9 +461,29 @@ func httpGet(ctx context.Context, url string) (io.ReadCloser, error) {
 	return resp.Body, nil
 }
 
-// downloadVerified downloads url to path and checks it against the SHA-256
-// file Alpine publishes next to each release.
+// downloadVerified downloads url to path and checks it against the detached
+// OpenPGP signature (url.asc), which must be made by alpineSigningKey, and
+// the SHA-256 file (url.sha256) Alpine publishes next to each release.
 func downloadVerified(ctx context.Context, url, path string) error {
+	key, err := crypto.NewKeyFromArmored(alpineSigningKey)
+	if err != nil {
+		return fmt.Errorf("failed to load the Alpine signing key: %w", err)
+	}
+	verifier, err := crypto.PGP().Verify().VerificationKey(key).New()
+	if err != nil {
+		return fmt.Errorf("failed to load the Alpine signing key: %w", err)
+	}
+
+	sigBody, err := httpGet(ctx, url+".asc")
+	if err != nil {
+		return fmt.Errorf("failed to download signature: %w", err)
+	}
+	defer sigBody.Close()
+	signature, err := io.ReadAll(io.LimitReader(sigBody, 64*1024))
+	if err != nil {
+		return fmt.Errorf("failed to download signature: %w", err)
+	}
+
 	sumBody, err := httpGet(ctx, url+".sha256")
 	if err != nil {
 		return err
@@ -461,6 +504,11 @@ func downloadVerified(ctx context.Context, url, path string) error {
 	}
 	defer body.Close()
 
+	verifying, err := verifier.VerifyingReader(body, bytes.NewReader(signature), crypto.Auto)
+	if err != nil {
+		return fmt.Errorf("invalid signature file %s.asc: %w", url, err)
+	}
+
 	out, err := os.Create(path)
 	if err != nil {
 		return err
@@ -468,11 +516,33 @@ func downloadVerified(ctx context.Context, url, path string) error {
 	defer out.Close()
 
 	hash := sha256.New()
-	if _, err := io.Copy(io.MultiWriter(out, hash), body); err != nil {
+	if _, err := io.Copy(io.MultiWriter(out, hash), verifying); err != nil {
 		return err
+	}
+	result, err := verifying.VerifySignature()
+	if err != nil {
+		return fmt.Errorf("invalid signature file %s.asc: %w", url, err)
+	}
+	if err := signatureError(result); err != nil {
+		return fmt.Errorf("signature verification failed for %s: %w", url, err)
 	}
 	if got := hex.EncodeToString(hash.Sum(nil)); got != fields[0] {
 		return fmt.Errorf("checksum mismatch for %s: got %s, want %s", url, got, fields[0])
 	}
 	return out.Close()
+}
+
+// signatureError explains why a detached signature did not verify.
+func signatureError(result *crypto.VerifyResult) error {
+	sigErr := result.SignatureErrorExplicit()
+	if sigErr == nil {
+		return nil
+	}
+	switch sigErr.Status {
+	case constants.SIGNATURE_NO_VERIFIER:
+		return fmt.Errorf("not signed by the Alpine release key %s", alpineSigningKeyFingerprint)
+	case constants.SIGNATURE_NOT_SIGNED:
+		return errors.New("signature file contains no signature")
+	}
+	return fmt.Errorf("signature does not match the tarball: %w", sigErr)
 }
