@@ -1,9 +1,13 @@
 # SPDX-License-Identifier: Apache-2.0
 name: aarch64 Host Check
 
-# Manual check that rootfs creation and x86_64 kernel cross-compilation work
-# on an aarch64 host. Nothing is published.
+# Check that rootfs creation and x86_64 kernel cross-compilation work on an
+# aarch64 host. Nothing is published. It runs by hand, or on a pull request
+# that changes this file, so it costs nothing otherwise.
 on:
+  pull_request:
+    paths:
+      - .github/workflows/aarch64-check.yml
   workflow_dispatch:
     inputs:
       kernel_version:
