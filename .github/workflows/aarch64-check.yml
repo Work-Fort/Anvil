@@ -1,0 +1,136 @@
+# SPDX-License-Identifier: Apache-2.0
+name: aarch64 Host Check
+
+# Manual check that rootfs creation and x86_64 kernel cross-compilation work
+# on an aarch64 host. Nothing is published.
+on:
+  workflow_dispatch:
+    inputs:
+      kernel_version:
+        description: 'Kernel version to cross-compile (e.g., 6.18.8). Leave empty for latest stable.'
+        required: false
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  rootfs:
+    name: Create rootfs on aarch64
+    runs-on: ubuntu-26.04-arm
+    timeout-minutes: 30
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version: '1.25'
+
+      - name: Install mise
+        uses: jdx/mise-action@v2
+
+      - name: Install rootfs dependencies
+        run: sudo apt-get update && sudo apt-get install -y e2fsprogs fakeroot file
+
+      - name: Build CLI
+        run: mise run build
+
+      - name: Check host and CLI architecture
+        run: |
+          uname -m
+          test "$(uname -m)" = aarch64
+          file build/anvil
+          grep -q 'ARM aarch64' <<< "$(file build/anvil)"
+
+      - name: Create rootfs
+        env:
+          XDG_CACHE_HOME: ${{ runner.temp }}/xdg/cache
+          XDG_DATA_HOME: ${{ runner.temp }}/xdg/data
+          XDG_CONFIG_HOME: ${{ runner.temp }}/xdg/config
+          ROOTFS: ${{ runner.temp }}/rootfs.ext4
+        run: |
+          ./build/anvil firecracker create-rootfs \
+            --output "$ROOTFS" \
+            --inject-binary
+          ls -l "$ROOTFS"
+
+      - name: Check rootfs binaries are aarch64
+        env:
+          ROOTFS: ${{ runner.temp }}/rootfs.ext4
+          OUT: ${{ runner.temp }}/extracted
+        run: |
+          mkdir -p "$OUT"
+          status=0
+          for path in /bin/busybox /usr/bin/vsock-server; do
+            dest="$OUT/$(basename "$path")"
+            debugfs -R "dump $path $dest" "$ROOTFS"
+            if [ ! -s "$dest" ]; then
+              echo "::error title=Missing file::$path not found in rootfs"
+              status=1
+              continue
+            fi
+            info=$(file -b "$dest")
+            echo "$path: $info"
+            if ! grep -q '^ELF 64-bit.*ARM aarch64' <<< "$info"; then
+              echo "::error title=Wrong architecture::$path is not an aarch64 ELF: $info"
+              status=1
+            fi
+          done
+          exit "$status"
+
+  cross-kernel:
+    name: Cross-compile x86_64 kernel on aarch64
+    runs-on: ubuntu-26.04-arm
+    timeout-minutes: 150
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version: '1.25'
+
+      - name: Install mise
+        uses: jdx/mise-action@v2
+
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libelf-dev flex bison bc file gcc-x86-64-linux-gnu
+
+      - name: Build CLI
+        run: mise run build
+
+      - name: Check host architecture
+        run: |
+          uname -m
+          test "$(uname -m)" = aarch64
+          x86_64-linux-gnu-gcc --version
+
+      - name: Build x86_64 kernel
+        env:
+          XDG_CACHE_HOME: ${{ github.workspace }}/.cache
+          KERNEL_VERSION: ${{ inputs.kernel_version }}
+        run: |
+          set -- --arch x86_64 --json
+          if [ -n "$KERNEL_VERSION" ]; then
+            set -- "$@" --version "$KERNEL_VERSION"
+          fi
+          ./build/anvil kernel build "$@" > "$RUNNER_TEMP/build.json"
+          cat "$RUNNER_TEMP/build.json"
+
+      - name: Check vmlinux is x86-64
+        run: |
+          vmlinux=$(jq -r '.builds[0].path' "$RUNNER_TEMP/build.json")
+          test -n "$vmlinux" && test "$vmlinux" != null
+          info=$(file -b "$vmlinux")
+          echo "$vmlinux: $info"
+          if ! grep -q '^ELF 64-bit.*x86-64' <<< "$info"; then
+            echo "::error title=Wrong architecture::vmlinux is not an x86-64 ELF: $info"
+            exit 1
+          fi
