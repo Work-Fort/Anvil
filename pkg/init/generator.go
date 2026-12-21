@@ -15,24 +15,34 @@ import (
 // GenerateRepoFiles creates all repository files atomically.
 // It returns a list of created files on success, or rolls back all changes on error.
 func GenerateRepoFiles(settings InitSettings) ([]string, error) {
-	var undo []func() // Steps that reverse each change, for rollback
+	files, _, err := GenerateRepoFilesWithUndo(settings)
+	return files, err
+}
+
+// GenerateRepoFilesWithUndo is GenerateRepoFiles that also returns an undo
+// function. Calling undo after a later step fails puts the repository back
+// as it was: files and directories created here are removed and an appended
+// .gitignore gets its original content back. On error the changes are
+// already rolled back and undo is nil.
+func GenerateRepoFilesWithUndo(settings InitSettings) (files []string, undo func(), err error) {
+	var steps []func() // Steps that reverse each change, for rollback
 
 	// trackCreated records a file or directory created here, removed on rollback.
 	trackCreated := func(path string) {
-		undo = append(undo, func() { os.RemoveAll(path) })
+		steps = append(steps, func() { os.RemoveAll(path) })
 	}
 
 	// trackRestore records an existing file that was changed here; rollback
 	// writes its original content back.
 	trackRestore := func(path string, original []byte) {
-		undo = append(undo, func() { os.WriteFile(path, original, 0644) })
+		steps = append(steps, func() { os.WriteFile(path, original, 0644) })
 	}
 
 	// Rollback function to clean up on error
 	rollback := func() {
 		// Undo in reverse order
-		for i := len(undo) - 1; i >= 0; i-- {
-			undo[i]()
+		for i := len(steps) - 1; i >= 0; i-- {
+			steps[i]()
 		}
 	}
 
@@ -49,7 +59,7 @@ func GenerateRepoFiles(settings InitSettings) ([]string, error) {
 		_, statErr := os.Stat(dir)
 		if err := os.MkdirAll(dir, 0755); err != nil {
 			rollback()
-			return nil, fmt.Errorf("failed to create directory %s (rolled back): %w", dir, err)
+			return nil, nil, fmt.Errorf("failed to create directory %s (rolled back): %w", dir, err)
 		}
 		if os.IsNotExist(statErr) {
 			trackCreated(dir)
@@ -60,20 +70,20 @@ func GenerateRepoFiles(settings InitSettings) ([]string, error) {
 	tmpl, err := template.New("repo").Parse(RepoConfigTemplate)
 	if err != nil {
 		rollback()
-		return nil, fmt.Errorf("failed to parse repo config template (rolled back): %w", err)
+		return nil, nil, fmt.Errorf("failed to parse repo config template (rolled back): %w", err)
 	}
 
 	var buf bytes.Buffer
 	if err := tmpl.Execute(&buf, settings); err != nil {
 		rollback()
-		return nil, fmt.Errorf("failed to execute repo config template (rolled back): %w", err)
+		return nil, nil, fmt.Errorf("failed to execute repo config template (rolled back): %w", err)
 	}
 
 	// Write anvil.yaml
 	repoConfigPath := "anvil.yaml"
 	if err := os.WriteFile(repoConfigPath, buf.Bytes(), 0644); err != nil {
 		rollback()
-		return nil, fmt.Errorf("failed to write %s (rolled back): %w", repoConfigPath, err)
+		return nil, nil, fmt.Errorf("failed to write %s (rolled back): %w", repoConfigPath, err)
 	}
 	trackCreated(repoConfigPath)
 
@@ -83,20 +93,20 @@ func GenerateRepoFiles(settings InitSettings) ([]string, error) {
 	gitignoreTmpl, err := template.New("gitignore").Parse(GitignoreTemplate)
 	if err != nil {
 		rollback()
-		return nil, fmt.Errorf("failed to parse gitignore template (rolled back): %w", err)
+		return nil, nil, fmt.Errorf("failed to parse gitignore template (rolled back): %w", err)
 	}
 	buf.Reset()
 	if err := gitignoreTmpl.Execute(&buf, settings); err != nil {
 		rollback()
-		return nil, fmt.Errorf("failed to execute gitignore template (rolled back): %w", err)
+		return nil, nil, fmt.Errorf("failed to execute gitignore template (rolled back): %w", err)
 	}
 	gitignoreCreated, original, err := writeGitignore(gitignorePath, buf.Bytes())
 	if err != nil {
 		rollback()
-		return nil, fmt.Errorf("failed to write %s (rolled back): %w", gitignorePath, err)
+		return nil, nil, fmt.Errorf("failed to write %s (rolled back): %w", gitignorePath, err)
 	}
 
-	files := []string{repoConfigPath}
+	files = []string{repoConfigPath}
 	switch {
 	case gitignoreCreated:
 		trackCreated(gitignorePath)
@@ -121,7 +131,7 @@ func GenerateRepoFiles(settings InitSettings) ([]string, error) {
 		created, err := writeKernelConfig(kc.path, kc.content)
 		if err != nil {
 			rollback()
-			return nil, fmt.Errorf("failed to write %s (rolled back): %w", kc.path, err)
+			return nil, nil, fmt.Errorf("failed to write %s (rolled back): %w", kc.path, err)
 		}
 		if created {
 			trackCreated(kc.path)
@@ -130,7 +140,7 @@ func GenerateRepoFiles(settings InitSettings) ([]string, error) {
 	}
 
 	// Return only the files (not directories) that were created
-	return files, nil
+	return files, rollback, nil
 }
 
 // writeKernelConfig writes a kernel config. Tests replace it to make init

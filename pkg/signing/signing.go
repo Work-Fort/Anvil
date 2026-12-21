@@ -131,8 +131,41 @@ func parseExpiry(s string) (uint32, error) {
 	return uint32(n * multiplier), nil
 }
 
-// GenerateKey generates a new PGP signing key
-func GenerateKey(opts GenerateKeyOptions) (*KeyInfo, error) {
+// GenerateKey generates a new PGP signing key. If it fails part way, the
+// files and directories it wrote are removed (or, for files that existed,
+// given their old content back), so no half-written key is left behind.
+func GenerateKey(opts GenerateKeyOptions) (_ *KeyInfo, err error) {
+	var undo []func()
+	defer func() {
+		if err != nil {
+			for i := len(undo) - 1; i >= 0; i-- {
+				undo[i]()
+			}
+		}
+	}()
+	// mkdirAll creates dir and, if it did not exist, removes it on failure.
+	mkdirAll := func(dir string) error {
+		_, statErr := os.Stat(dir)
+		if err := os.MkdirAll(dir, 0755); err != nil {
+			return err
+		}
+		if os.IsNotExist(statErr) {
+			undo = append(undo, func() { os.RemoveAll(dir) })
+		}
+		return nil
+	}
+	// track records a file about to be written, so a failure removes it or
+	// restores the content it had.
+	track := func(path string) {
+		original, readErr := os.ReadFile(path)
+		switch {
+		case readErr == nil:
+			undo = append(undo, func() { os.WriteFile(path, original, 0600) })
+		case os.IsNotExist(readErr):
+			undo = append(undo, func() { os.Remove(path) })
+		}
+	}
+
 	// Resolve output directory; default to global keys dir
 	outputDir := opts.OutputDir
 	if outputDir == "" {
@@ -144,7 +177,7 @@ func GenerateKey(opts GenerateKeyOptions) (*KeyInfo, error) {
 	}
 
 	// Create output directory
-	if err := os.MkdirAll(outputDir, 0755); err != nil {
+	if err := mkdirAll(outputDir); err != nil {
 		return nil, fmt.Errorf("failed to create keys directory: %w", err)
 	}
 
@@ -204,11 +237,13 @@ func GenerateKey(opts GenerateKeyOptions) (*KeyInfo, error) {
 	// Internal key files always use .asc regardless of content format,
 	// matching the convention used by all read operations in this package.
 	privateKeyPath := filepath.Join(outputDir, "signing-key-private.asc")
+	track(privateKeyPath)
 	if err := os.WriteFile(privateKeyPath, privateKeyData, 0600); err != nil {
 		return nil, fmt.Errorf("failed to save private key: %w", err)
 	}
 
 	publicKeyPath := filepath.Join(outputDir, "signing-key.asc")
+	track(publicKeyPath)
 	if err := saveKey(publicKey, publicKeyPath, format, 0644); err != nil {
 		return nil, fmt.Errorf("failed to save public key: %w", err)
 	}
@@ -220,7 +255,7 @@ func GenerateKey(opts GenerateKeyOptions) (*KeyInfo, error) {
 	// otherwise fall back to the global data dir.
 	historyBaseDir := filepath.Dir(filepath.Clean(outputDir))
 	historyDir := filepath.Join(historyBaseDir, historyLocation)
-	if err := os.MkdirAll(historyDir, 0755); err != nil {
+	if err := mkdirAll(historyDir); err != nil {
 		return nil, fmt.Errorf("failed to create history directory: %w", err)
 	}
 
@@ -231,6 +266,7 @@ func GenerateKey(opts GenerateKeyOptions) (*KeyInfo, error) {
 	}
 
 	historyPath := filepath.Join(historyDir, timestamp+".asc")
+	track(historyPath)
 	if err := saveKey(publicKey, historyPath, historyFormat, 0644); err != nil {
 		return nil, fmt.Errorf("failed to save public key to history: %w", err)
 	}
@@ -239,7 +275,7 @@ func GenerateKey(opts GenerateKeyOptions) (*KeyInfo, error) {
 	// path (e.g. "keys/") and a backups/ subdirectory would clutter the tree.
 	if !opts.SkipBackup && !config.IsRepoMode() {
 		backupDir := filepath.Join(outputDir, "backups", "initial-"+timestamp)
-		if err := os.MkdirAll(backupDir, 0755); err != nil {
+		if err := mkdirAll(backupDir); err != nil {
 			return nil, fmt.Errorf("failed to create backup directory: %w", err)
 		}
 
