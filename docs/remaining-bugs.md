@@ -173,3 +173,9 @@ Only `anvil.yaml` was checked before init. An existing `configs/kernel-*.config`
 **Status:** Open
 
 In non-interactive mode `cmd/init/init.go` calls `GenerateRepoFiles` and then `signing.GenerateKey`. If key generation fails (for example `keys/` is not writable), the error is returned without any rollback: `anvil.yaml`, the kernel configs and the `.gitignore` changes stay, and running `anvil init` again fails with "already initialized: anvil.yaml already exists". The rollback in `GenerateRepoFiles` only covers failures inside that function. Found while fixing Bug #38.
+
+## Bug #40: a file named `anvil` in the current directory is read as the repo config
+
+**Status:** Fixed: config files are read by explicit path (`./anvil.yaml`, `~/.config/anvil/config.yaml`); `version`, `help` and `skills` skip config loading
+
+`LoadConfig` found the repo config with viper's name search (`SetConfigName("anvil")` + `AddConfigPath(".")`). With a config type set, viper also matches a file with no extension, so `./anvil` (for example the binary itself) was read as config. Every command then failed: a binary gave "failed to read local config file", an empty file gave "repo config file not found: anvil.yaml". The user config had the same issue with a file named `config`. Reported when installing `anvil` on the shared tools.
