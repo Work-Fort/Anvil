@@ -230,6 +230,7 @@ anvil init \
 - [ ] Creates `anvil.yaml`
 - [ ] Creates `configs/kernel-x86_64.config`
 - [ ] Creates `configs/kernel-aarch64.config`
+- [ ] Both kernel configs contain `CONFIG_VIRTIO_MMIO=y`, `CONFIG_VIRTIO_BLK=y` and `CONFIG_EXT4_FS=y`
 - [ ] Creates `.gitignore`
 - [ ] Generates signing key
 

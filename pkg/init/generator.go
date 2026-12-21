@@ -7,6 +7,8 @@ import (
 	"os"
 	"path/filepath"
 	"text/template"
+
+	"github.com/Work-Fort/Anvil/configs"
 )
 
 // GenerateRepoFiles creates all repository files atomically.
@@ -35,11 +37,16 @@ func GenerateRepoFiles(settings InitSettings) ([]string, error) {
 	}
 
 	for _, dir := range dirs {
+		// Only track directories created here, so a rollback never
+		// removes a directory (and the files in it) that already existed.
+		_, statErr := os.Stat(dir)
 		if err := os.MkdirAll(dir, 0755); err != nil {
 			rollback()
 			return nil, fmt.Errorf("failed to create directory %s (rolled back): %w", dir, err)
 		}
-		trackCreated(dir)
+		if os.IsNotExist(statErr) {
+			trackCreated(dir)
+		}
 	}
 
 	// Generate anvil.yaml from template
@@ -81,27 +88,53 @@ func GenerateRepoFiles(settings InitSettings) ([]string, error) {
 	}
 	trackCreated(gitignorePath)
 
-	// Write kernel config files
-	kernelConfigs := map[string]string{
-		filepath.Join("configs", "kernel-x86_64.config"):  X86ConfigTemplate,
-		filepath.Join("configs", "kernel-aarch64.config"): Aarch64ConfigTemplate,
+	files := []string{repoConfigPath, gitignorePath}
+
+	// Write the kernel configs anvil itself builds with. They boot in
+	// Firecracker as is. Existing files are kept so a user's own
+	// configuration is never overwritten.
+	kernelConfigs := []struct {
+		path    string
+		content []byte
+	}{
+		{filepath.Join("configs", "kernel-x86_64.config"), configs.MicroVMX86_64},
+		{filepath.Join("configs", "kernel-aarch64.config"), configs.MicroVMAarch64},
 	}
 
-	for path, content := range kernelConfigs {
-		if err := os.WriteFile(path, []byte(content), 0644); err != nil {
+	for _, kc := range kernelConfigs {
+		created, err := writeFileIfAbsent(kc.path, kc.content)
+		if err != nil {
 			rollback()
-			return nil, fmt.Errorf("failed to write %s (rolled back): %w", path, err)
+			return nil, fmt.Errorf("failed to write %s (rolled back): %w", kc.path, err)
 		}
-		trackCreated(path)
+		if created {
+			trackCreated(kc.path)
+			files = append(files, kc.path)
+		}
 	}
 
 	// Return only the files (not directories) that were created
-	files := []string{
-		repoConfigPath,
-		gitignorePath,
-		filepath.Join("configs", "kernel-x86_64.config"),
-		filepath.Join("configs", "kernel-aarch64.config"),
-	}
-
 	return files, nil
+}
+
+// writeFileIfAbsent writes content to path unless path already exists.
+// It reports whether the file was created.
+func writeFileIfAbsent(path string, content []byte) (bool, error) {
+	f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0644)
+	if os.IsExist(err) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	if _, err := f.Write(content); err != nil {
+		f.Close()
+		os.Remove(path)
+		return false, err
+	}
+	if err := f.Close(); err != nil {
+		os.Remove(path)
+		return false, err
+	}
+	return true, nil
 }

@@ -35,8 +35,8 @@ import (
 //
 //	anvil.yaml   - repo configuration with signing key info
 //	.gitignore            - ignores build artifacts and local archives
-//	configs/kernel-x86_64.config  - minimal x86_64 kernel config template
-//	configs/kernel-aarch64.config - minimal aarch64 kernel config template
+//	configs/kernel-x86_64.config  - Firecracker-ready x86_64 kernel config
+//	configs/kernel-aarch64.config - Firecracker-ready aarch64 kernel config
 //	keys/                 - directory for signing keys
 //	keys/history/         - directory for public key history
 func TestNonInteractiveMode_CreatesExpectedFiles(t *testing.T) {

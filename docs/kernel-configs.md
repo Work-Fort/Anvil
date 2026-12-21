@@ -16,6 +16,8 @@ Key characteristics:
 - No GUI, sound, or USB support
 - Optimized for fast boot and small footprint
 
+`anvil init` copies them into a new repo as `configs/kernel-x86_64.config` and `configs/kernel-aarch64.config`, so a kernel built there boots in Firecracker. Files that already exist are kept.
+
 ## Using a Custom Config
 
 To build with your own config:

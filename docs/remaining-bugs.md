@@ -2,13 +2,9 @@
 
 ## Bug #14: `anvil init` kernel config templates are empty stubs
 
-**Status:** Known limitation (documented in QA)
+**Status:** Fixed: `anvil init` writes the embedded `configs/microvm-kernel-*.config` files
 
-`anvil init` creates empty kernel config templates (`configs/kernel-x86_64.config`, `configs/kernel-aarch64.config`) with just comments and no CONFIG_* options. When a kernel is built using these configs, `make olddefconfig` generates a minimal default config without Firecracker-required options (CONFIG_VIRTIO_MMIO, CONFIG_VIRTIO_BLK, CONFIG_EXT4_FS, etc.), producing a kernel that can't boot in Firecracker.
-
-**Workaround:** Pass the anvil project's `configs/microvm-kernel-*.config` files explicitly via `config_file` parameter when building kernels for Firecracker use.
-
-**Future fix:** Either ship full Firecracker-compatible configs in `anvil init`, or document that users must supply their own kernel configs.
+`anvil init` created `configs/kernel-x86_64.config` and `configs/kernel-aarch64.config` with only comments and no CONFIG_* options. A kernel built from them by `make olddefconfig` lacked CONFIG_VIRTIO_MMIO, CONFIG_VIRTIO_BLK and CONFIG_EXT4_FS and could not boot in Firecracker. Init now writes the same configs Anvil builds with (embedded in `configs/embed.go`) under the same file names, which the generated `anvil.yaml` points the kernel build at. Existing files are kept, not overwritten.
 
 ## Bug #15: CLI build fails on Ubuntu 26.04 runners (libguestfs 1.58 header vs vendored 1.52 bindings)
 
@@ -159,3 +155,15 @@ A value set with `anvil config set --global log-level debug` is written to `~/.c
 **Status:** Fixed: `.` is replaced with `_` too
 
 With `ANVIL_SIGNING_KEY_NAME=FromEnv`, `anvil config list` prints `signing.key.name = ACME Kernels (from ENV: ANVIL_SIGNING_KEY_NAME)`: the source names the variable, but the value is still the default. `InitViper` replaces only `-` with `_` in variable names, so viper looks for `ANVIL_SIGNING.KEY.NAME`. Top-level keys such as `ANVIL_USE_TUI` work. Found while fixing Bug #34.
+
+## Bug #37: `anvil init` overwrote existing kernel configs and rollback deleted existing directories
+
+**Status:** Fixed: kernel configs are written only if absent; rollback removes only directories init created
+
+Only `anvil.yaml` was checked before init. An existing `configs/kernel-*.config` was overwritten. If init failed later, the rollback ran `os.RemoveAll` on `configs/`, `keys/` and `keys/history/` even when they existed before, deleting the user's files in them. Found while fixing Bug #14.
+
+## Bug #38: `anvil init` overwrites an existing `.gitignore`
+
+**Status:** Open
+
+`GenerateRepoFiles` writes `.gitignore` with `os.WriteFile`, replacing a `.gitignore` already in the repo instead of adding to it. If init then fails, the rollback deletes the file, so the original content is lost either way. Found while fixing Bug #14.
