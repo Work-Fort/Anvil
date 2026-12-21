@@ -53,6 +53,11 @@ A CLI tool to download, manage, and switch between Firecracker kernels
 and Firecracker binary versions. Implements XDG Base Directory specification
 for organized file storage.`,
 	PersistentPreRunE: func(cmd *cobra.Command, args []string) error {
+		// These commands need no config, so a broken config must not stop them
+		if !needsConfig(cmd) {
+			return nil
+		}
+
 		if repoDir != "" {
 			if err := enterRepo(repoDir); err != nil {
 				return err
@@ -118,6 +123,20 @@ for organized file storage.`,
 
 		return nil
 	},
+}
+
+// needsConfig reports whether cmd needs the config files loaded. version,
+// help and skills only print built-in text.
+func needsConfig(cmd *cobra.Command) bool {
+	for c := cmd; c.HasParent(); c = c.Parent() {
+		if !c.Parent().HasParent() {
+			switch c.Name() {
+			case "version", "help", "skills":
+				return false
+			}
+		}
+	}
+	return true
 }
 
 // enterRepo changes to dir, which must hold an anvil.yaml.

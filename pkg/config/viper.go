@@ -40,30 +40,26 @@ func InitViper() {
 // LoadConfig reads config files in precedence order
 // Precedence: ENV > ./anvil.yaml > ~/.config/anvil/config.yaml > defaults
 func LoadConfig() error {
-	// First, try to read user config from XDG config directory
-	viper.SetConfigName(ConfigFileName)
-	viper.AddConfigPath(GlobalPaths.ConfigDir)
+	// Config files are read by explicit path. Viper's name search also
+	// matches a file without extension, so a file named ./anvil (such as
+	// the binary itself) would be read as the repo config.
 
-	if err := viper.ReadInConfig(); err != nil {
-		if _, ok := err.(viper.ConfigFileNotFoundError); !ok {
+	// First, try to read user config from XDG config directory
+	if userPath := userConfigPath(); fileExists(userPath) {
+		viper.SetConfigFile(userPath)
+		if err := viper.ReadInConfig(); err != nil {
 			return fmt.Errorf("failed to read user config file: %w", err)
 		}
-		// Config file not found is OK
-	} else {
 		// Warn about misplaced keys in user config
 		warnMisplacedKeys(GlobalPaths.ConfigDir, "user")
 	}
 
 	// Then, try to merge in local directory config (overrides user config)
-	viper.SetConfigName(LocalConfigFile)
-	viper.AddConfigPath(".")
-
-	if err := viper.MergeInConfig(); err != nil {
-		// Ignore if local config doesn't exist
-		if _, ok := err.(viper.ConfigFileNotFoundError); !ok {
+	if repoPath := repoConfigPath(); fileExists(repoPath) {
+		viper.SetConfigFile(repoPath)
+		if err := viper.MergeInConfig(); err != nil {
 			return fmt.Errorf("failed to read local config file: %w", err)
 		}
-	} else {
 		// Validate repo config doesn't contain forbidden keys
 		if err := validateConfigFile(".", ScopeRepo); err != nil {
 			return err
@@ -73,6 +69,22 @@ func LoadConfig() error {
 	}
 
 	return nil
+}
+
+// userConfigPath returns the path of the user config file.
+func userConfigPath() string {
+	return filepath.Join(GlobalPaths.ConfigDir, ConfigFileName+DefaultConfigExt)
+}
+
+// repoConfigPath returns the path of the repo config file in the current directory.
+func repoConfigPath() string {
+	return filepath.Join(".", LocalConfigFile+DefaultConfigExt)
+}
+
+// fileExists reports whether path exists and is not a directory.
+func fileExists(path string) bool {
+	info, err := os.Stat(path)
+	return err == nil && !info.IsDir()
 }
 
 // GetUseTUI returns the use-tui configuration value
@@ -111,8 +123,8 @@ func GetSigningKeyFormat() string {
 // Precedence outside repo: ENV > user config > default
 func GetSigningKeyLocation() string {
 	// Check if we're in a repo context (repo config file exists)
-	repoConfigPath := filepath.Join(".", LocalConfigFile+DefaultConfigExt)
-	if _, err := os.Stat(repoConfigPath); err == nil {
+	repoPath := repoConfigPath()
+	if _, err := os.Stat(repoPath); err == nil {
 		// In repo context: ignore ENV, use repo > user > default
 		// Create a Viper instance without ENV binding for this key
 		v := viper.New()
@@ -122,14 +134,14 @@ func GetSigningKeyLocation() string {
 		v.SetDefault("signing.key.location", GlobalPaths.KeysDir)
 
 		// Read user config
-		v.SetConfigName(ConfigFileName)
-		v.AddConfigPath(GlobalPaths.ConfigDir)
-		_ = v.ReadInConfig() // Ignore error if not found
+		if userPath := userConfigPath(); fileExists(userPath) {
+			v.SetConfigFile(userPath)
+			_ = v.ReadInConfig() // Errors were reported by LoadConfig
+		}
 
 		// Merge repo config (overrides user)
-		v.SetConfigName(LocalConfigFile)
-		v.AddConfigPath(".")
-		_ = v.MergeInConfig() // Ignore error if not found
+		v.SetConfigFile(repoPath)
+		_ = v.MergeInConfig() // Errors were reported by LoadConfig
 
 		return v.GetString("signing.key.location")
 	}

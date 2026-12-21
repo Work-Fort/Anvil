@@ -131,3 +131,40 @@ func TestNestedKeyFromEnv(t *testing.T) {
 		t.Errorf("GetSigningKeyName() = %q, want FromEnv", got)
 	}
 }
+
+// A file named after the config without its extension (such as the anvil
+// binary itself in ./anvil) must never be read as config.
+func TestLoadConfigIgnoresExtensionlessFiles(t *testing.T) {
+	for _, content := range []string{"", "\x7fELF\x02\x01\x01\x00: not yaml: [\n"} {
+		oldPaths := GlobalPaths
+		t.Cleanup(func() {
+			GlobalPaths = oldPaths
+			viper.Reset()
+		})
+		viper.Reset()
+
+		dir := t.TempDir()
+		GlobalPaths = &Paths{ConfigDir: filepath.Join(dir, "user"), KeysDir: filepath.Join(dir, "keys")}
+		repoDir := filepath.Join(dir, "repo")
+		for _, path := range []string{
+			filepath.Join(repoDir, LocalConfigFile),
+			filepath.Join(GlobalPaths.ConfigDir, ConfigFileName),
+		} {
+			if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(path, []byte(content), 0o755); err != nil {
+				t.Fatal(err)
+			}
+		}
+		t.Chdir(repoDir)
+
+		InitViper()
+		if err := LoadConfig(); err != nil {
+			t.Fatalf("LoadConfig with extensionless files (content %q): %v", content, err)
+		}
+		if used := viper.ConfigFileUsed(); used != "" {
+			t.Errorf("ConfigFileUsed = %q, want none", used)
+		}
+	}
+}

@@ -164,3 +164,30 @@ func TestSkills(t *testing.T) {
 		t.Error("expected an error for an unknown skill")
 	}
 }
+
+// version, help and skills must work whatever the config in the current
+// directory holds, including a file named anvil (the binary itself).
+func TestCommandsWithoutConfig(t *testing.T) {
+	dir := t.TempDir()
+	writeFile(t, filepath.Join(dir, "anvil"), "\x7fELF\x02\x01\x01\x00: not yaml: [\n")
+	t.Chdir(dir)
+
+	// Without anvil.yaml, ./anvil is ignored by every command.
+	for _, args := range [][]string{{"version"}, {"context", "--json"}} {
+		if _, err := runCLI(t, args...); err != nil {
+			t.Errorf("anvil %s with ./anvil present: %v", strings.Join(args, " "), err)
+		}
+	}
+
+	// A broken anvil.yaml only fails commands that need config.
+	writeFile(t, filepath.Join(dir, "anvil.yaml"), "kernels: [broken\n")
+
+	for _, args := range [][]string{{"version"}, {"help"}, {"skills", "list"}} {
+		if _, err := runCLI(t, args...); err != nil {
+			t.Errorf("anvil %s: %v", strings.Join(args, " "), err)
+		}
+	}
+	if _, err := runCLI(t, "context"); err == nil {
+		t.Error("expected context to report the broken anvil.yaml")
+	}
+}
