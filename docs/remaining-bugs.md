@@ -170,7 +170,7 @@ Only `anvil.yaml` was checked before init. An existing `configs/kernel-*.config`
 
 ## Bug #39: `anvil init` leaves its files behind when key generation fails
 
-**Status:** Open
+**Status:** Fixed: a failed key generation rolls back the repo files (`GenerateRepoFilesWithUndo`), so init can be rerun; `GenerateKey` also removes the key files it wrote when it fails part way. The TUI generates the key before the repo files, so it never had this gap.
 
 In non-interactive mode `cmd/init/init.go` calls `GenerateRepoFiles` and then `signing.GenerateKey`. If key generation fails (for example `keys/` is not writable), the error is returned without any rollback: `anvil.yaml`, the kernel configs and the `.gitignore` changes stay, and running `anvil init` again fails with "already initialized: anvil.yaml already exists". The rollback in `GenerateRepoFiles` only covers failures inside that function. Found while fixing Bug #38.
 

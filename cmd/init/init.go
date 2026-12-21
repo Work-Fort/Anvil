@@ -160,6 +160,10 @@ func runInteractive() error {
 	return nil
 }
 
+// generateKey generates the signing key. Tests replace it to make key
+// generation fail after the repository files have been written.
+var generateKey = signing.GenerateKey
+
 // runNonInteractiveWithFlags runs the init process using the provided flags.
 // It validates required fields, generates repository files, and prints a success message.
 func runNonInteractiveWithFlags(flags InitFlags) error {
@@ -184,7 +188,7 @@ func runNonInteractiveWithFlags(flags InitFlags) error {
 		KeyPassword:     password,
 	}
 
-	files, err := initpkg.GenerateRepoFiles(settings)
+	files, undoRepoFiles, err := initpkg.GenerateRepoFilesWithUndo(settings)
 	if err != nil {
 		return err
 	}
@@ -205,8 +209,10 @@ func runNonInteractiveWithFlags(flags InitFlags) error {
 		SkipBackup: true,
 	}
 
-	if _, err := signing.GenerateKey(keyOpts); err != nil {
-		return fmt.Errorf("failed to generate signing key: %w", err)
+	if _, err := generateKey(keyOpts); err != nil {
+		// Leave the repository as it was, so init can simply be run again.
+		undoRepoFiles()
+		return fmt.Errorf("failed to generate signing key (rolled back): %w", err)
 	}
 
 	// Print success message

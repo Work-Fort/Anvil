@@ -2,7 +2,9 @@
 package init
 
 import (
+	"errors"
 	"os"
+	"path/filepath"
 	"testing"
 
 	"github.com/Work-Fort/Anvil/pkg/signing"
@@ -182,5 +184,80 @@ func TestValidatePreFlight(t *testing.T) {
 	// Should fail when already initialized
 	if err := validatePreFlight(); err == nil {
 		t.Error("validatePreFlight() should return error when anvil.yaml exists")
+	}
+}
+
+// TestNonInteractiveMode_RollsBackOnKeyFailure verifies that when key
+// generation fails after the repository files were written, init puts the
+// repository back as it was, and a rerun then succeeds.
+func TestNonInteractiveMode_RollsBackOnKeyFailure(t *testing.T) {
+	tmpDir := t.TempDir()
+	origDir, err := os.Getwd()
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		if err := os.Chdir(origDir); err != nil {
+			t.Errorf("failed to restore working directory: %v", err)
+		}
+	})
+	if err := os.Chdir(tmpDir); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv(signing.EnvSigningPassword, "test-password-123")
+
+	const gitignore = "# mine\nnode_modules/\n"
+	if err := os.WriteFile(".gitignore", []byte(gitignore), 0644); err != nil {
+		t.Fatal(err)
+	}
+
+	generateKey = func(signing.GenerateKeyOptions) (*signing.KeyInfo, error) {
+		return nil, errors.New("keys/ is not writable")
+	}
+	t.Cleanup(func() { generateKey = signing.GenerateKey })
+
+	flags := InitFlags{
+		KeyName:         "Test Kernels",
+		KeyEmail:        "test@example.com",
+		KeyExpiry:       "1y",
+		KeyFormat:       "armored",
+		HistoryFormat:   "armored",
+		ArchiveLocation: "archive",
+	}
+	if err := runNonInteractiveWithFlags(flags); err == nil {
+		t.Fatal("expected init to fail when key generation fails")
+	}
+
+	for _, path := range []string{
+		"anvil.yaml",
+		filepath.Join("configs", "kernel-x86_64.config"),
+		filepath.Join("configs", "kernel-aarch64.config"),
+		"configs",
+		"keys",
+	} {
+		if _, err := os.Stat(path); !os.IsNotExist(err) {
+			t.Errorf("%s should have been rolled back, stat err = %v", path, err)
+		}
+	}
+	got, err := os.ReadFile(".gitignore")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(got) != gitignore {
+		t.Errorf(".gitignore not restored:\ngot:  %q\nwant: %q", got, gitignore)
+	}
+
+	// A rerun must not be refused as "already initialized" and must succeed.
+	generateKey = signing.GenerateKey
+	if err := validatePreFlight(); err != nil {
+		t.Fatalf("validatePreFlight after rollback: %v", err)
+	}
+	if err := runNonInteractiveWithFlags(flags); err != nil {
+		t.Fatalf("rerun of init failed: %v", err)
+	}
+	for _, path := range []string{"anvil.yaml", filepath.Join("keys", "signing-key-private.asc")} {
+		if _, err := os.Stat(path); err != nil {
+			t.Errorf("%s missing after rerun: %v", path, err)
+		}
 	}
 }
