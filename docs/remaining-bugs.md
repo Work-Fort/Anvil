@@ -164,6 +164,12 @@ Only `anvil.yaml` was checked before init. An existing `configs/kernel-*.config`
 
 ## Bug #38: `anvil init` overwrites an existing `.gitignore`
 
-**Status:** Open
+**Status:** Fixed: an existing `.gitignore` is kept and only missing entries are appended; rollback restores its original content
 
 `GenerateRepoFiles` writes `.gitignore` with `os.WriteFile`, replacing a `.gitignore` already in the repo instead of adding to it. If init then fails, the rollback deletes the file, so the original content is lost either way. Found while fixing Bug #14.
+
+## Bug #39: `anvil init` leaves its files behind when key generation fails
+
+**Status:** Open
+
+In non-interactive mode `cmd/init/init.go` calls `GenerateRepoFiles` and then `signing.GenerateKey`. If key generation fails (for example `keys/` is not writable), the error is returned without any rollback: `anvil.yaml`, the kernel configs and the `.gitignore` changes stay, and running `anvil init` again fails with "already initialized: anvil.yaml already exists". The rollback in `GenerateRepoFiles` only covers failures inside that function. Found while fixing Bug #38.
