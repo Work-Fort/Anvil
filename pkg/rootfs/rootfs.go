@@ -544,5 +544,5 @@ func signatureError(result *crypto.VerifyResult) error {
 	case constants.SIGNATURE_NOT_SIGNED:
 		return errors.New("signature file contains no signature")
 	}
-	return fmt.Errorf("signature does not match the tarball: %w", sigErr)
+	return fmt.Errorf("signature does not match the tarball: %w", *sigErr)
 }
