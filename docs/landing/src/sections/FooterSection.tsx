@@ -1,7 +1,8 @@
 import { useRef, useLayoutEffect } from 'react';
 import { gsap } from 'gsap';
 import { ScrollTrigger } from 'gsap/ScrollTrigger';
-import { BookOpen, Github, FileText, Shield } from 'lucide-react';
+import { BookOpen, FileText, Shield } from 'lucide-react';
+import GithubIcon from '../components/GithubIcon';
 
 gsap.registerPlugin(ScrollTrigger);
 
@@ -14,7 +15,7 @@ const REPO_NAME = 'cracker-barrel';
 
 const footerLinks = [
   { label: 'Docs', href: './docs/index.html', icon: BookOpen },
-  { label: 'GitHub', href: `https://github.com/${REPO_OWNER}/${REPO_NAME}`, icon: Github },
+  { label: 'GitHub', href: `https://github.com/${REPO_OWNER}/${REPO_NAME}`, icon: GithubIcon },
   { label: 'Security Model', href: './docs/reference/security-model.html', icon: Shield },
   { label: 'Apache 2.0', href: `https://github.com/${REPO_OWNER}/${REPO_NAME}/blob/master/LICENSE.md`, icon: FileText },
 ];
@@ -121,7 +122,7 @@ export default function FooterSection({ className = '' }: FooterSectionProps) {
           rel="noopener noreferrer"
           className="inline-flex items-center gap-2 bg-[#B9FF2C] text-[#07070A] px-8 py-4 rounded-full text-lg font-bold hover:brightness-110 transition-all hover:-translate-y-0.5 hover:neon-box-glow mb-16 sm:mb-20"
         >
-          <Github className="w-6 h-6" />
+          <GithubIcon className="w-6 h-6" />
           View Latest Release on GitHub
         </a>
 

@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
-import { Github, BookOpen, Download } from 'lucide-react';
+import { BookOpen, Download } from 'lucide-react';
+import GithubIcon from './GithubIcon';
 
 const REPO_OWNER = 'get-virgil';
 const REPO_NAME = 'cracker-barrel';
@@ -52,7 +53,7 @@ export default function Navigation() {
               rel="noopener noreferrer"
               className="hidden sm:flex items-center gap-2 text-[#A7ACB8] hover:text-[#B9FF2C] transition-colors text-sm font-medium"
             >
-              <Github className="w-4 h-4" />
+              <GithubIcon className="w-4 h-4" />
               GitHub
             </a>
             <a

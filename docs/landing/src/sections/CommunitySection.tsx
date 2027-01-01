@@ -1,7 +1,8 @@
 import { useRef, useLayoutEffect, useState, useEffect } from 'react';
 import { gsap } from 'gsap';
 import { ScrollTrigger } from 'gsap/ScrollTrigger';
-import { Github, MessageCircle, Star, GitFork, Tag } from 'lucide-react';
+import { MessageCircle, Star, GitFork, Tag } from 'lucide-react';
+import GithubIcon from '../components/GithubIcon';
 
 gsap.registerPlugin(ScrollTrigger);
 
@@ -186,7 +187,7 @@ export default function CommunitySection({ className = '' }: CommunitySectionPro
             rel="noopener noreferrer"
             className="flex items-center gap-2 bg-[#B9FF2C] text-[#07070A] px-6 py-3 rounded-full font-semibold hover:brightness-110 transition-all hover:-translate-y-0.5 hover:neon-box-glow"
           >
-            <Github className="w-5 h-5" />
+            <GithubIcon className="w-5 h-5" />
             View on GitHub
           </a>
           <a
