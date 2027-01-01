@@ -87,8 +87,8 @@ func Test(opts TestOptions, paths *config.Paths) (*TestResult, error) {
 		createOpts := rootfs.CreateOptions{
 			OutputPath:     rootfsPath,
 			SizeMB:         512,
-			AlpineVersion:  "3.23",
-			AlpinePatch:    "3",
+			AlpineVersion:  "3.25",
+			AlpinePatch:    "1",
 			ForceOverwrite: false,
 			InjectBinary:   true,
 			BinaryPath:     vsockServerPath,

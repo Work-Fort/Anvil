@@ -30,8 +30,8 @@ Command List
     ✓ anvil firecracker set [VERSION]                  # Set default version (alias: default, launches TUI if no version)
     ✓ anvil firecracker remove [VERSION]               # Remove version (launches TUI if no version)
     ✓ anvil firecracker create-rootfs [flags]          # Create Alpine Linux rootfs for Firecracker (alias: mkrootfs)
-        --alpine-version string                                  # Alpine Linux version (major.minor) (default "3.23")
-        --alpine-patch string                                    # Alpine Linux patch version (default "3")
+        --alpine-version string                                  # Alpine Linux version (major.minor) (default "3.25")
+        --alpine-patch string                                    # Alpine Linux patch version (default "1")
         --size int                                               # Size in MB (default 512)
         --output string                                          # Output file path (default: XDG_DATA_HOME/anvil/alpine-rootfs.ext4)
         --inject-binary                                          # Inject binary into rootfs
