@@ -20,7 +20,7 @@ jobs:
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           fetch-depth: 0  # Required for conventional commits
 
@@ -37,7 +37,7 @@ jobs:
 
       - name: Bump version and create tag
         id: tag_version
-        uses: mathieudutour/github-tag-action@v6.2
+        uses: mathieudutour/github-tag-action@v7
         with:
           github_token: ${{ secrets.GITHUB_TOKEN }}
           default_bump: patch
@@ -72,17 +72,17 @@ jobs:
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           ref: ${{ needs.tag.outputs.new_tag }}
 
       - name: Set up Go
-        uses: actions/setup-go@v5
+        uses: actions/setup-go@v7
         with:
-          go-version: '1.25'
+          go-version: '1.27.5'
 
       - name: Install mise
-        uses: jdx/mise-action@v2
+        uses: jdx/mise-action@v5
 
       - name: Build release binary
         env:
@@ -104,7 +104,7 @@ jobs:
           sha256sum "anvil-linux-${ARCH}.xz" > "anvil-linux-${ARCH}.sha256"
 
       - name: Upload build artifacts
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: cli-${{ matrix.arch }}-${{ needs.tag.outputs.new_tag }}
           path: |
@@ -120,29 +120,29 @@ jobs:
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           ref: ${{ needs.tag.outputs.new_tag }}
 
       - name: Set up Go
-        uses: actions/setup-go@v5
+        uses: actions/setup-go@v7
         with:
-          go-version: '1.25'
+          go-version: '1.27.5'
 
       - name: Install mise
-        uses: jdx/mise-action@v2
+        uses: jdx/mise-action@v5
 
       - name: Build CLI
         run: mise run build
 
       - name: Cache anvil binary
-        uses: actions/cache/save@v4
+        uses: actions/cache/save@v6
         with:
           path: build/anvil
           key: anvil-cli-${{ runner.os }}-${{ runner.arch }}-${{ github.sha }}
 
       - name: Download all artifacts
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           path: release-artifacts
           pattern: cli-*-${{ needs.tag.outputs.new_tag }}
@@ -248,7 +248,7 @@ jobs:
           EOF
 
       - name: Create GitHub Release
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@v3
         with:
           tag_name: ${{ needs.tag.outputs.new_tag }}
           name: Release ${{ needs.tag.outputs.new_tag }}
@@ -272,7 +272,7 @@ jobs:
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Update PKGBUILD
         env:
