@@ -33,14 +33,14 @@ The rootfs contains:
 - Optional binary injection with automatic vsock server startup
 
 This is useful for running Firecracker VMs with the anvil agent.`,
-		Example: `  # Create default rootfs (512MB, Alpine 3.23.3)
+		Example: `  # Create default rootfs (512MB, Alpine 3.25.1)
   anvil firecracker create-rootfs
 
   # Inject anvil binary into rootfs
   anvil firecracker create-rootfs --inject-binary
 
   # Specific Alpine version
-  anvil firecracker create-rootfs --alpine-version 3.23 --alpine-patch 2
+  anvil firecracker create-rootfs --alpine-version 3.25 --alpine-patch 0
 
   # Custom output and size
   anvil firecracker create-rootfs --output /tmp/my-rootfs.ext4 --size 1024
@@ -73,8 +73,8 @@ This is useful for running Firecracker VMs with the anvil agent.`,
 	cmd.Flags().StringVarP(&createRootfsOutput, "output", "o", "", "Output file path (default: ~/.local/share/anvil/alpine-rootfs.ext4)")
 	cmd.Flags().IntVarP(&createRootfsSizeMB, "size", "s", 512, "Size in MB")
 	cmd.Flags().BoolVarP(&createRootfsForce, "force", "f", false, "Overwrite existing file")
-	cmd.Flags().StringVar(&createRootfsAlpineVersion, "alpine-version", "3.23", "Alpine Linux version (major.minor)")
-	cmd.Flags().StringVar(&createRootfsAlpinePatch, "alpine-patch", "3", "Alpine Linux patch version")
+	cmd.Flags().StringVar(&createRootfsAlpineVersion, "alpine-version", "3.25", "Alpine Linux version (major.minor)")
+	cmd.Flags().StringVar(&createRootfsAlpinePatch, "alpine-patch", "1", "Alpine Linux patch version")
 	cmd.Flags().BoolVar(&createRootfsInjectBinary, "inject-binary", false, "Inject binary into rootfs")
 	cmd.Flags().StringVar(&createRootfsBinaryPath, "binary-path", "", "Path to binary to inject (default: current executable)")
 	cmd.Flags().StringVar(&createRootfsBinaryDest, "binary-dest", "/usr/bin/vsock-server", "Destination path in rootfs")

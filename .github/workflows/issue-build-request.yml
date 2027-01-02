@@ -17,14 +17,14 @@ jobs:
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Parse kernel version from issue
         id: parse
         env:
           ISSUE_BODY: ${{ github.event.issue.body }}
           ISSUE_TITLE: ${{ github.event.issue.title }}
-        uses: actions/github-script@v8
+        uses: actions/github-script@v9
         with:
           script: |
             const issueBody = process.env.ISSUE_BODY;
@@ -55,7 +55,7 @@ jobs:
         id: check_ban
         env:
           USERNAME: ${{ github.event.issue.user.login }}
-        uses: actions/github-script@v8
+        uses: actions/github-script@v9
         with:
           script: |
             const username = process.env.USERNAME;
@@ -133,7 +133,7 @@ jobs:
           KERNEL_VERSION: ${{ steps.parse.outputs.version }}
           USERNAME: ${{ github.event.issue.user.login }}
           INVALID_COUNT: ${{ steps.check_ban.outputs.invalid_count }}
-        uses: actions/github-script@v8
+        uses: actions/github-script@v9
         with:
           script: |
             const version = process.env.KERNEL_VERSION;
@@ -177,7 +177,7 @@ jobs:
         env:
           KERNEL_VERSION: ${{ steps.parse.outputs.version }}
           GH_TOKEN: ${{ github.token }}
-        uses: actions/github-script@v8
+        uses: actions/github-script@v9
         with:
           script: |
             const version = process.env.KERNEL_VERSION;

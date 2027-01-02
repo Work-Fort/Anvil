@@ -41,8 +41,8 @@ const (
 type CreateOptions struct {
 	OutputPath     string
 	SizeMB         int
-	AlpineVersion  string            // e.g., "3.23"
-	AlpinePatch    string            // e.g., "3"
+	AlpineVersion  string            // e.g., "3.25"
+	AlpinePatch    string            // e.g., "1"
 	Writer         io.Writer         // Optional: custom writer for output (for TUI streaming)
 	PhaseCallback  func(CreatePhase) // Optional: callback for phase transitions
 	StatsCallback  func(CreateStats) // Optional: callback for final statistics
@@ -267,10 +267,10 @@ func Create(opts CreateOptions) error {
 		opts.SizeMB = 512 // 512MB like frontier
 	}
 	if opts.AlpineVersion == "" {
-		opts.AlpineVersion = "3.23"
+		opts.AlpineVersion = "3.25"
 	}
 	if opts.AlpinePatch == "" {
-		opts.AlpinePatch = "3"
+		opts.AlpinePatch = "1"
 	}
 	if opts.Writer == nil {
 		opts.Writer = os.Stdout
@@ -544,5 +544,5 @@ func signatureError(result *crypto.VerifyResult) error {
 	case constants.SIGNATURE_NOT_SIGNED:
 		return errors.New("signature file contains no signature")
 	}
-	return fmt.Errorf("signature does not match the tarball: %w", sigErr)
+	return fmt.Errorf("signature does not match the tarball: %w", *sigErr)
 }
